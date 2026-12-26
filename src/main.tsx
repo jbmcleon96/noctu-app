@@ -1,6 +1,8 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { onAuthStateChanged } from "firebase/auth";
+import { auth } from "./firebase";
 import "./index.css";
 import Dashboard from "./pages/Dashboard";
 import ClubsPage from "./pages/ClubsPage";
@@ -17,6 +19,16 @@ import SignInPage from "./pages/SignInPage";
 import { AuthProvider } from "./providers/AuthProvider";
 import PrivacyPolicyPage from "./pages/PrivacyPolicyPage";
 import TermsOfServicePage from "./pages/TermsOfServicePage";
+
+function OwnerScannerRoute() {
+  const [clubId, setClubId] = useState<string | null | undefined>(undefined);
+
+  useEffect(() => onAuthStateChanged(auth, (user) => setClubId(user ? user.uid : null)), []);
+
+  if (clubId === undefined) return null;
+  if (clubId === null) return <Navigate to="/owner-signin" replace />;
+  return <OwnerQRScanner clubId={clubId} />;
+}
 
 function AdminPlaceholder() {
   return (
@@ -44,10 +56,10 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           <Route path="/clubs/:clubId" element={<ClubDetailPage />} />
           <Route path="/owner-dashboard" element={<OwnerDashboard />} />
           <Route path="/owner-onboarding" element={<OwnerOnboarding />} />
-          <Route path="/owner-qr-scanner" element={<OwnerQRScanner clubId="demo-club" />} />
+          <Route path="/owner-qr-scanner" element={<OwnerScannerRoute />} />
           <Route path="/admin" element={<AdminPlaceholder />} />
-        <Route path="/privacy" element={<PrivacyPolicyPage />} />
-        <Route path="/terms" element={<TermsOfServicePage />} />
+          <Route path="/privacy" element={<PrivacyPolicyPage />} />
+          <Route path="/terms" element={<TermsOfServicePage />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>
