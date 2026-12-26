@@ -20,6 +20,7 @@ export default function OwnerOnboarding() {
   const [coverPreview, setCoverPreview] = useState("");
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState("");
+  const [primaryColor, setPrimaryColor] = useState("#BF00FF");
 
   // Step 2 — Location
   const [address, setAddress] = useState("");
@@ -86,6 +87,7 @@ export default function OwnerOnboarding() {
         website,
         coverURL,
         logoURL,
+        primaryColor,
         autoMessageEnabled: autoMessage,
         autoMessageText: autoMessage ? autoMessageText : "",
         showBirthdays,
@@ -251,6 +253,10 @@ export default function OwnerOnboarding() {
                 <div style={{ color: "#BF00FF", fontSize: 13 }}>Upload Logo</div>
                 <input type="file" accept="image/*" onChange={handleLogoChange} style={{ display: "none" }} />
               </label>
+            </div>
+            <div>
+              <label style={labelStyle}>BRAND COLOR</label>
+              <input type="color" value={primaryColor} onChange={e => setPrimaryColor(e.target.value)} style={{ width: "100%", height: 48, border: "none", background: "transparent", cursor: "pointer" }} />
             </div>
           </div>
         )}
