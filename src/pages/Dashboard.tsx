@@ -259,6 +259,14 @@ const PRICE_IDS: Record<string, string> = {
 }
 
 useEffect(() => {
+    // Someone who opened a club's link before signing in goes back to that club.
+    const returnTo = sessionStorage.getItem("returnTo");
+    if (!uid || !returnTo?.startsWith("/clubs/")) return;
+    sessionStorage.removeItem("returnTo");
+    navigate(returnTo, { replace: true });
+  }, [uid, navigate]);
+
+useEffect(() => {
     if (!user || !uid) {
       setLoading(false);
       return;

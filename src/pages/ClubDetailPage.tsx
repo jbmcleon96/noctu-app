@@ -31,6 +31,7 @@ export default function ClubDetailPage() {
   const [checkingMembership, setCheckingMembership] = useState(true);
   const [joining, setJoining] = useState(false);
   const [justJoined, setJustJoined] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => setUser(u));
@@ -42,6 +43,12 @@ export default function ClubDetailPage() {
     const safeClubId: string = clubId;
     async function loadClub() {
       try {
+        // Clubs are only readable once sign-in has been restored.
+        await auth.authStateReady();
+        if (!auth.currentUser) {
+          setSignedOut(true);
+          return;
+        }
         const snap = await getDoc(doc(db, "clubs", safeClubId));
         if (snap.exists()) {
           setClub(snap.data() as ClubDetail);
@@ -165,6 +172,27 @@ export default function ClubDetailPage() {
       <div className="noctu-page">
         <div className="noctu-shell">
           <p className="noctu-subtext">Loading club…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (signedOut) {
+    const goTo = (path: string) => {
+      // The dashboard sends them back here after they sign in.
+      sessionStorage.setItem("returnTo", `/clubs/${clubId}`);
+      navigate(path);
+    };
+    return (
+      <div className="noctu-page">
+        <div className="noctu-shell" style={{ textAlign: "center" }}>
+          <p className="noctu-subtext">Create a free account or sign in to join this club.</p>
+          <button className="noctu-secondary-btn" style={{ marginTop: 12 }} onClick={() => goTo("/signup")}>
+            Create free account
+          </button>
+          <button className="noctu-secondary-btn" style={{ marginTop: 12 }} onClick={() => goTo("/signin")}>
+            Sign in
+          </button>
         </div>
       </div>
     );

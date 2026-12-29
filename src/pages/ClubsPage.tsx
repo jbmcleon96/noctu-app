@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { collection, getDocs } from "firebase/firestore";
-import { db } from "../firebase";
+import { auth, db } from "../firebase";
 import "../styles/noctu-theme.css";
 
 interface ClubListItem {
@@ -23,6 +23,11 @@ export default function ClubsPage() {
   useEffect(() => {
     async function loadClubs() {
       try {
+        await auth.authStateReady();
+        if (!auth.currentUser) {
+          navigate("/signin");
+          return;
+        }
         const snap = await getDocs(collection(db, "clubs"));
         const list: ClubListItem[] = snap.docs.map((d) => ({
           id: d.id,
