@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import TextOptIn from "../components/TextOptIn";
 import { useParams, useNavigate } from "react-router-dom";
 import { doc, getDoc, collection, serverTimestamp, writeBatch } from "firebase/firestore";
 import { db, auth } from "../firebase";
@@ -259,6 +260,8 @@ export default function ClubDetailPage() {
               Cover: ${club.coverPrice.toFixed(2)}
             </span>
           )}
+
+          {user && clubId && <TextOptIn uid={user.uid} clubId={clubId} clubName={club.clubName || "this club"} />}
 
           <div style={{ marginTop: 16 }}>
             {checkingMembership ? (

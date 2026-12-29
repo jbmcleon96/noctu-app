@@ -20,16 +20,16 @@ const tiers: Tier[] = [
     features: ['Basic member access', 'Point tracking', 'Digital membership card'],
   },
   {
-    name: 'Elite',
-    priceId: 'price_1TlYvYBprLkwkiEdexU2z1Rl',
-    price: '$24.99/mo',
+    name: 'VIP',
+    priceId: 'price_1TlYvcBprLkwkiEdp4vI7kEP',
+    price: '$19.99/mo',
     features: ['Everything in Starter', 'Priority access', 'Exclusive rewards'],
   },
   {
-    name: 'VIP',
-    priceId: 'price_1TlYvcBprLkwkiEdp4vI7kEP',
+    name: 'Elite',
+    priceId: 'price_1TlYvYBprLkwkiEdexU2z1Rl',
     price: '$49.99/mo',
-    features: ['Everything in Elite', 'VIP events', 'Personal concierge support'],
+    features: ['Everything in VIP', 'VIP events', 'Personal concierge support'],
   },
 ];
 

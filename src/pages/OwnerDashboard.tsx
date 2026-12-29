@@ -1,6 +1,7 @@
 import Tour from "../components/Tour";
 import HistoryTab from "./HistoryTab";
 import ClubQr from "../components/ClubQr";
+import MessagingTab from "./MessagingTab";
 import { OWNER_TOUR } from "../lib/tours";
 import { celebrate } from "../lib/celebrate";
 import React, { useState, useEffect, useRef } from "react";
@@ -1438,20 +1439,6 @@ function ScannerTab({
   );
 }
 
-function MessagingTab() {
-  return (
-    <div style={{ paddingTop: 20 }}>
-      <div style={{ color: "#fff", fontSize: 22, fontWeight: 800, marginBottom: 16 }}>Messages</div>
-      <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 24, textAlign: "center" }}>
-        <div style={{ fontSize: 32, marginBottom: 10 }}>📣</div>
-        <div style={{ color: "#fff", fontSize: 15, fontWeight: 700, marginBottom: 6 }}>Texting is coming soon</div>
-        <div style={{ color: "#888", fontSize: 13 }}>
-          Blasts and table-ready texts are not turned on yet, so nothing can be sent to members from here.
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function RewardsTab({
   clubId,

@@ -21,6 +21,7 @@ import {
   serverTimestamp, onSnapshot } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { QRCodeSVG } from "qrcode.react";
+import TextOptIn from "../components/TextOptIn";
 import { DEFAULT_THRESHOLDS, type TierThresholds } from "../lib/loyalty";
 
 type FirestoreDateLike =
@@ -939,6 +940,14 @@ useEffect(() => {
             >
               How it works
             </button>
+
+            {uid && clubs.length > 0 && (
+              <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: "4px 14px", marginBottom: 16 }}>
+                {clubs.map((c) => (
+                  <TextOptIn key={c.id} uid={uid} clubId={c.id} clubName={c.clubName || "this club"} />
+                ))}
+              </div>
+            )}
 
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginBottom: 24 }}>
               <div
