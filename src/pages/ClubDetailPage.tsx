@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { doc, getDoc, collection, increment, serverTimestamp, writeBatch } from "firebase/firestore";
+import { doc, getDoc, collection, serverTimestamp, writeBatch } from "firebase/firestore";
 import { db, auth } from "../firebase";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import "../styles/noctu-theme.css";
@@ -102,23 +102,20 @@ export default function ClubDetailPage() {
       const userSnap = await getDoc(userRef);
       const ud = (userSnap.data() ?? {}) as {
         displayName?: string; username?: string; photoURL?: string;
-        birthday?: string; points?: number; tier?: string; subscription?: string;
+        birthday?: string; phone?: string; subscription?: string;
       };
-      const points = Number(ud.points ?? 0) + welcomeBonus;
-      const tier = ud.tier || "Access";
       const clubName = club?.clubName || "the club";
 
       const batch = writeBatch(db);
-      if (userSnap.exists()) {
-        batch.update(userRef, { points: increment(welcomeBonus) });
-      } else {
+      if (!userSnap.exists()) {
         batch.set(userRef, {
           displayName: user.displayName || "",
           username: "",
           photoURL: user.photoURL || "",
           galleryPhotos: [],
-          points,
-          tier,
+          email: user.email || "",
+          points: 0,
+          tier: "Access",
           subscription: "free",
           referralCode: user.uid.slice(0, 6).toUpperCase(),
           phone: "",
@@ -131,8 +128,9 @@ export default function ClubDetailPage() {
         displayName: ud.displayName || user.displayName || user.email || "Member",
         username: ud.username || "",
         photoURL: ud.photoURL || user.photoURL || "",
-        points,
-        tier,
+        phone: ud.phone || "",
+        points: welcomeBonus,
+        tier: "Access",
         subscription: ud.subscription || "free",
         birthday: ud.birthday || "",
         joinedAt: Date.now(),
@@ -228,9 +226,11 @@ export default function ClubDetailPage() {
             </p>
           )}
 
-          <span className="noctu-badge" style={club.primaryColor ? { borderColor: club.primaryColor, color: club.primaryColor } : undefined}>
-            Cover tonight: {club.coverPrice != null ? `$${club.coverPrice.toFixed(2)}` : "TBA"}
-          </span>
+          {club.coverPrice != null && (
+            <span className="noctu-badge" style={club.primaryColor ? { borderColor: club.primaryColor, color: club.primaryColor } : undefined}>
+              Cover: ${club.coverPrice.toFixed(2)}
+            </span>
+          )}
 
           <div style={{ marginTop: 16 }}>
             {checkingMembership ? (
@@ -253,10 +253,13 @@ export default function ClubDetailPage() {
             )}
           </div>
 
-          <div className="noctu-divider" style={club.primaryColor ? { background: club.primaryColor } : undefined} />
-
-          <div className="noctu-card-title">About</div>
-          <p className="noctu-subtext">{club.bio || "This club hasn't added a bio yet."}</p>
+          {club.bio && (
+            <>
+              <div className="noctu-divider" style={club.primaryColor ? { background: club.primaryColor } : undefined} />
+              <div className="noctu-card-title">About</div>
+              <p className="noctu-subtext">{club.bio}</p>
+            </>
+          )}
 
           {(club.perks?.starter || club.perks?.vip || club.perks?.elite) && (
             <>

@@ -293,7 +293,7 @@ export default function OwnerSignUpPage() {
             Free early access for clubs
           </div>
           <div style={{ fontSize: 13, lineHeight: 1.65, color: 'rgba(246,238,255,0.65)' }}>
-            Clubs can join NOCTU free while members still upgrade through paid subscriptions inside the app.
+            Founding clubs join NOCTU free. Paid member plans are coming soon.
           </div>
         </div>
 

@@ -1,0 +1,65 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isMe(id) { return signedIn() && request.auth.uid == id; }
+    function isClubOwner() {
+      return signedIn() && exists(/databases/$(database)/documents/clubs/$(request.auth.uid));
+    }
+    function welcomeBonus(clubId) {
+      let settings = /databases/$(database)/documents/clubs/$(clubId)/settings/points;
+      return exists(settings) ? get(settings).data.get('welcomeBonus', 100) : 100;
+    }
+
+    // Member accounts. Owners can open one record (from a scanned QR) but cannot list or edit them.
+    match /users/{uid} {
+      allow get: if isMe(uid) || isClubOwner();
+      allow create: if isMe(uid)
+        && request.resource.data.get('points', 0) == 0
+        && request.resource.data.get('subscription', 'free') == 'free';
+      allow update: if isMe(uid)
+        && !request.resource.data.diff(resource.data).affectedKeys()
+             .hasAny(['points', 'tier', 'subscription', 'stripeSubscriptionId', 'ownerPlan', 'referredBy', 'referralCode']);
+
+      match /activity/{entry} {
+        allow read: if isMe(uid);
+        allow create: if isMe(uid) || isClubOwner();
+      }
+    }
+
+    match /clubs/{clubId} {
+      allow read: if signedIn();
+      allow create, update: if isMe(clubId);
+
+      // Points balances: only the club can change them. A member can join once.
+      match /members/{uid} {
+        allow read: if isMe(uid) || isMe(clubId);
+        allow create: if isMe(clubId)
+          || (isMe(uid)
+              && request.resource.data.points <= welcomeBonus(clubId)
+              && request.resource.data.tier == 'Access'
+              && request.resource.data.subscription == 'free');
+        allow update, delete: if isMe(clubId);
+      }
+
+      match /settings/{entry} {
+        allow read: if signedIn();
+        allow write: if isMe(clubId);
+      }
+      match /events/{entry} {
+        allow read: if signedIn();
+        allow write: if isMe(clubId);
+      }
+      match /rewards/{entry} {
+        allow read: if signedIn();
+        allow write: if isMe(clubId);
+      }
+      match /activity/{entry} {
+        allow read, write: if isMe(clubId);
+      }
+      match /bubbleBlasts/{entry} {
+        allow read, write: if isMe(clubId);
+      }
+    }
+  }
+}

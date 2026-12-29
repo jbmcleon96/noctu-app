@@ -12,8 +12,6 @@ import { auth } from "../firebase";
 
 interface MemberSignUpOptions {
   displayName?: string;
-  birthday?: string;
-  phone?: string;
 }
 
 interface AuthContextType {
@@ -53,11 +51,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const cred = await createUserWithEmailAndPassword(auth, email, password);
     const uid = cred.user.uid;
 
-    console.log("AUTH USER CREATED:", uid);
-
     if (options.displayName) {
       await updateProfile(cred.user, { displayName: options.displayName });
-      console.log("PROFILE UPDATED");
     }
 
     return uid;

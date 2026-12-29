@@ -9,15 +9,15 @@ import {
   collection,
   getDocs,
   addDoc,
-  updateDoc,
   serverTimestamp,
   query,
   orderBy,
-  limit,
-  increment,
   setDoc,
+  deleteDoc,
+  runTransaction,
 } from "firebase/firestore";
 import { Html5QrcodeScanner } from "html5-qrcode";
+import { DEFAULT_THRESHOLDS, isBirthdayToday, parseBirthday, tierFor } from "../lib/loyalty";
 
 interface ClubProfile {
   clubName: string;
@@ -39,6 +39,8 @@ interface ClubProfile {
     elite?: string;
   };
   primaryColor?: string;
+  bio?: string;
+  coverPrice?: number | null;
 }
 
 interface Member {
@@ -52,6 +54,7 @@ interface Member {
   birthday: string;
   phone?: string;
   joinedAt: number;
+  lastBirthdayGiftYear?: number;
 }
 
 interface Event {
@@ -92,14 +95,6 @@ interface Reward {
   desc: string;
 }
 
-interface Blast {
-  id: string;
-  message: string;
-  targetTier: string;
-  sentAt: number;
-  recipientCount: number;
-}
-
 const TIER_COLORS: Record<string, string> = {
   Access: "#888",
   Silver: "#C0C0C0",
@@ -127,7 +122,6 @@ export default function OwnerDashboard() {
   const [events, setEvents] = useState<Event[]>([]);
   const [pointSettings, setPointSettings] = useState<PointSettings | null>(null);
   const [rewards, setRewards] = useState<Reward[]>([]);
-  const [blasts, setBlasts] = useState<Blast[]>([]);
   const [clubStatus, setClubStatus] = useState<"loading" | "found" | "missing" | "error">("loading");
 
 
@@ -163,10 +157,6 @@ export default function OwnerDashboard() {
         const rewardsSnap = await getDocs(collection(db, "clubs", clubId, "rewards"));
         setRewards(rewardsSnap.docs.map((d) => ({ id: d.id, ...d.data() } as Reward)));
 
-        const blastsSnap = await getDocs(
-          query(collection(db, "clubs", clubId, "bubbleBlasts"), orderBy("sentAt", "desc"), limit(10))
-        );
-        setBlasts(blastsSnap.docs.map((d) => ({ id: d.id, ...d.data() } as Blast)));
       } catch (e) {
         console.error(e);
         setClubStatus((s) => (s === "loading" ? "error" : s));
@@ -191,23 +181,19 @@ export default function OwnerDashboard() {
 
   const topMembers = [...members].sort((a, b) => b.points - a.points).slice(0, 5);
 
-  const today = new Date();
-  const birthdayMembers = members.filter((m) => {
-    if (!m.birthday) return false;
-    const b = new Date(m.birthday);
-    return b.getMonth() === today.getMonth() && b.getDate() === today.getDate();
-  });
+  const birthdayMembers = members.filter((m) => isBirthdayToday(m.birthday));
 
   const upcomingEvents = events.filter((e) => e.date >= Date.now()).slice(0, 3);
 
-  const starterRev = members.filter((m) => m.subscription === "starter").length * 9.99;
-  const vipRev = members.filter((m) => m.subscription === "vip").length * 19.99;
-  const eliteRev = members.filter((m) => m.subscription === "elite").length * 49.99;
-  const totalMRR = starterRev + vipRev + eliteRev;
-  const noctuFee = 0; // founding clubs are free for life
-  const clubShare = totalMRR - noctuFee;
   const totalPoints = members.reduce((sum, m) => sum + (m.points ?? 0), 0);
-  const totalRedemptions = rewards.reduce((sum, r) => sum + (r.redeemed ?? 0), 0);
+
+  function updateMember(id: string, patch: Partial<Member>) {
+    setMembers((prev) =>
+      prev.some((m) => m.id === id)
+        ? prev.map((m) => (m.id === id ? { ...m, ...patch } : m))
+        : [...prev, { id, ...patch } as Member]
+    );
+  }
 
   return (
     <div
@@ -235,25 +221,21 @@ export default function OwnerDashboard() {
 
         <button
   onClick={async () => {
-    console.log("SIGN OUT CLICKED");
     try {
       await logout();
-      console.log("SIGNED OUT");
       navigate("/owner-signin");
     } catch (error) {
       console.error("SIGN OUT ERROR:", error);
     }
   }}
   style={{
-    width: "100%",
-    padding: "14px",
+    padding: "8px 14px",
     background: "transparent",
     border: "1px solid #3a0055",
-    borderRadius: 12,
+    borderRadius: 10,
     color: "#888",
-    fontSize: 15,
+    fontSize: 13,
     cursor: "pointer",
-    marginBottom: 8,
   }}
 >
   Sign Out
@@ -261,26 +243,29 @@ export default function OwnerDashboard() {
       </div>
 
       <div style={{ padding: "0 16px" }}>
-        {activeTab === 0 && <OverviewTab clubId={clubId} club={club} members={members} topMembers={topMembers} birthdayMembers={birthdayMembers} upcomingEvents={upcomingEvents} totalMRR={totalMRR} clubShare={clubShare} noctuFee={noctuFee} starterRev={starterRev} vipRev={vipRev} eliteRev={eliteRev} totalPoints={totalPoints} totalRedemptions={totalRedemptions} blasts={blasts} onGoMessaging={() => setActiveTab(3)} />}
-
-{activeTab === 1 && <MembersTab clubId={clubId} members={members} showBirthdays={club.showBirthdays} />}
-{activeTab === 2 && <ScannerTab clubId={clubId} clubName={club.clubName} pointSettings={pointSettings} />}
-{activeTab === 3 && (
-  <MessagingTab
-    clubId={clubId}
-    members={members}
-    blasts={blasts}
-    onBlastSent={(b) => setBlasts((prev) => [b, ...prev])}
-  />
-)}
-{activeTab === 4 && (
-  <RewardsTab
+        {activeTab === 0 && <OverviewTab clubId={clubId} club={club} members={members} topMembers={topMembers} birthdayMembers={birthdayMembers} upcomingEvents={upcomingEvents} totalPoints={totalPoints} pointSettings={pointSettings} onMemberUpdate={updateMember} />}
+        {activeTab === 1 && <MembersTab members={members} showBirthdays={club.showBirthdays} />}
+        {activeTab === 2 && <ScannerTab clubId={clubId} clubName={club.clubName} pointSettings={pointSettings} onMemberUpdate={updateMember} />}
+        {activeTab === 3 && <MessagingTab />}
+        {activeTab === 4 && (
+          <RewardsTab
             clubId={clubId}
             rewards={rewards}
             onRewardAdded={(r) => setRewards((prev) => [...prev, r])}
+            onRewardRemoved={(id) => setRewards((prev) => prev.filter((r) => r.id !== id))}
           />
         )}
-        {activeTab === 5 && <SettingsTab clubId={clubId} pointSettings={pointSettings} club={club} />}
+        {activeTab === 5 && (
+          <SettingsTab
+            clubId={clubId}
+            pointSettings={pointSettings}
+            club={club}
+            onSaved={(nextClub, nextSettings) => {
+              setClub(nextClub);
+              setPointSettings(nextSettings);
+            }}
+          />
+        )}
       </div>
 
       <div
@@ -338,16 +323,9 @@ function OverviewTab({
   topMembers,
   birthdayMembers,
   upcomingEvents,
-  totalMRR,
-  clubShare,
-  noctuFee,
-  starterRev,
-  vipRev,
-  eliteRev,
   totalPoints,
-  totalRedemptions,
-  blasts,
-  onGoMessaging,
+  pointSettings,
+  onMemberUpdate,
 }: {
   clubId: string;
   club: ClubProfile;
@@ -355,42 +333,50 @@ function OverviewTab({
   topMembers: Member[];
   birthdayMembers: Member[];
   upcomingEvents: Event[];
-  totalMRR: number;
-  clubShare: number;
-  noctuFee: number;
-  starterRev: number;
-  vipRev: number;
-  eliteRev: number;
   totalPoints: number;
-  totalRedemptions: number;
-  blasts: Blast[];
-  onGoMessaging: () => void;
+  pointSettings: PointSettings | null;
+  onMemberUpdate: (id: string, patch: Partial<Member>) => void;
 }) {
   const [sendingGiftId, setSendingGiftId] = useState<string | null>(null);
-  const [giftSentIds, setGiftSentIds] = useState<Set<string>>(new Set());
   const [giftError, setGiftError] = useState("");
+  const thisYear = new Date().getFullYear();
 
   async function sendBirthdayGift(m: Member) {
     setGiftError("");
     setSendingGiftId(m.id);
     try {
-      const resp = await fetch("/api/send-sms", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          clubId,
-          memberId: m.id,
-          message: `🎂 Happy Birthday from ${club.clubName}! We just dropped 200 bonus points on your account — come celebrate with us tonight.`,
-          activityType: "birthday_bonus",
-          activityDescription: `🎂 Birthday gift from ${club.clubName} · +200 pts`,
-          bonusPoints: 200,
-        }),
+      const memberRef = doc(db, "clubs", clubId, "members", m.id);
+      const result = await runTransaction(db, async (tx) => {
+        const data = (await tx.get(memberRef)).data() ?? {};
+        if (data.lastBirthdayGiftYear === thisYear) return null;
+        const points = Number(data.points ?? 0) + 200;
+        const patch = {
+          points,
+          tier: tierFor(points, pointSettings?.tierThresholds ?? DEFAULT_THRESHOLDS),
+          lastBirthdayGiftYear: thisYear,
+        };
+        tx.update(memberRef, patch);
+        return patch;
       });
-      const result = await resp.json();
-      if (!resp.ok) throw new Error(result?.error || "Failed to send gift.");
-      setGiftSentIds((prev) => new Set(prev).add(m.id));
-    } catch (e: any) {
-      setGiftError(e.message || "Could not send birthday gift.");
+
+      if (!result) {
+        onMemberUpdate(m.id, { lastBirthdayGiftYear: thisYear });
+        return;
+      }
+      onMemberUpdate(m.id, result);
+
+      const entry = {
+        type: "birthday_bonus",
+        points: 200,
+        description: `🎂 Birthday gift from ${club.clubName} · +200 pts`,
+        clubId,
+        createdAt: serverTimestamp(),
+      };
+      await addDoc(collection(db, "users", m.id, "activity"), entry);
+      await addDoc(collection(db, "clubs", clubId, "activity"), { ...entry, memberId: m.id });
+    } catch (e) {
+      console.error(e);
+      setGiftError("Could not add the birthday gift.");
     } finally {
       setSendingGiftId(null);
     }
@@ -409,7 +395,7 @@ function OverviewTab({
         <div>
           <div style={{ color: "#fff", fontSize: 24, fontWeight: 800 }}>{club.clubName}</div>
           <div style={{ color: "#888", fontSize: 13 }}>
-            {[[club.city, club.state].filter(Boolean).join(", "), club.subscription === "pro" ? "Growth plan" : "Basic plan"].filter(Boolean).join(" · ")}
+            {[[club.city, club.state].filter(Boolean).join(", "), "Founding club"].filter(Boolean).join(" · ")}
           </div>
         </div>
 
@@ -433,101 +419,24 @@ function OverviewTab({
         <StatCard
           label="TOTAL MEMBERS"
           value={members.length.toString()}
-          sub={`+${Math.max(members.length, 0)} total`}
+          sub="joined your club"
           subColor="#00ff88"
           icon="👥"
         />
         <StatCard
-          label="MONTHLY REVENUE"
-          value={`$${totalMRR.toLocaleString()}`}
-          sub="from subscriptions"
-          subColor="#00ff88"
-          icon="💰"
-        />
-      </div>
-
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
-        <StatCard
-          label="YOUR SHARE"
-          value={`$${clubShare.toLocaleString(undefined, { maximumFractionDigits: 2 })}`}
-          sub="after Noctu platform fee"
-          subColor="#00ff88"
-          icon="🏆"
-        />
-        <StatCard
-          label="NOCTU FEE"
-          value={`$${noctuFee.toLocaleString(undefined, { maximumFractionDigits: 2 })}`}
-          sub="Free for founding clubs"
-          subColor="#BF00FF"
-          icon="🔗"
-        />
-      </div>
-
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 20 }}>
-        <StatCard
-          label="POINTS ISSUED"
+          label="MEMBER POINTS"
           value={totalPoints.toLocaleString()}
-          sub="total across members"
+          sub="current balances"
           subColor="#00ff88"
           icon="✨"
         />
-        <StatCard
-          label="REDEMPTIONS"
-          value={totalRedemptions.toLocaleString()}
-          sub="rewards redeemed"
-          subColor="#00ff88"
-          icon="🎁"
-        />
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
-        <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16 }}>
-          <div style={{ color: "#fff", fontSize: 14, fontWeight: 700, marginBottom: 14 }}>Revenue by tier</div>
-          {[
-            {
-              label: "Starter",
-              color: "#ff6b6b",
-              amount: `$${starterRev}`,
-              width: totalMRR > 0 ? `${(starterRev / totalMRR) * 100}%` : "0%",
-            },
-            {
-              label: "VIP",
-              color: "#BF00FF",
-              amount: `$${vipRev}`,
-              width: totalMRR > 0 ? `${(vipRev / totalMRR) * 100}%` : "0%",
-            },
-            {
-              label: "Elite",
-              color: "#FFD700",
-              amount: `$${eliteRev}`,
-              width: totalMRR > 0 ? `${(eliteRev / totalMRR) * 100}%` : "0%",
-            },
-          ].map((r) => (
-            <div key={r.label} style={{ marginBottom: 10 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-                <span style={{ color: "#aaa", fontSize: 12 }}>{r.label}</span>
-                <span style={{ color: "#fff", fontSize: 12, fontWeight: 600 }}>{r.amount}</span>
-              </div>
-              <div style={{ height: 5, background: "#1a0030", borderRadius: 3 }}>
-                <div style={{ height: "100%", width: r.width, background: r.color, borderRadius: 3 }} />
-              </div>
-            </div>
-          ))}
-          <div
-            style={{
-              borderTop: "1px solid #2a0040",
-              paddingTop: 10,
-              display: "flex",
-              justifyContent: "space-between",
-            }}
-          >
-            <span style={{ color: "#aaa", fontSize: 12 }}>Total MRR</span>
-            <span style={{ color: "#BF00FF", fontSize: 13, fontWeight: 700 }}>
-              ${totalMRR.toLocaleString()}
-            </span>
-          </div>
-        </div>
+      <div style={{ color: "#888", fontSize: 12, textAlign: "center", marginBottom: 16 }}>
+        Paid memberships and revenue reporting are coming soon.
+      </div>
 
+      <div style={{ marginBottom: 16 }}>
         <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16 }}>
           <div style={{ color: "#fff", fontSize: 14, fontWeight: 700, marginBottom: 14 }}>Top 5 members</div>
           {topMembers.length === 0 && <div style={{ color: "#555", fontSize: 12 }}>No members yet</div>}
@@ -590,24 +499,10 @@ function OverviewTab({
               <div>
                 <div style={{ color: "#fff", fontSize: 14, fontWeight: 700 }}>Birthdays Today</div>
                 <div style={{ color: "#888", fontSize: 12 }}>
-                  Tap Send Gift to text them + drop 200 bonus pts
+                  Add a 200 point birthday gift
                 </div>
               </div>
             </div>
-            <button
-              onClick={onGoMessaging}
-              style={{
-                background: "transparent",
-                border: "1px solid #3a0055",
-                borderRadius: 8,
-                padding: "6px 10px",
-                color: "#aaa",
-                fontSize: 11,
-                cursor: "pointer",
-              }}
-            >
-              Go to Messaging
-            </button>
           </div>
 
           {birthdayMembers.map((m) => (
@@ -662,25 +557,25 @@ function OverviewTab({
                   </div>
                   <div style={{ color: "#888", fontSize: 11 }}>
                     {m.subscription} · {(m.points ?? 0).toLocaleString()} pts
-                    {giftSentIds.has(m.id) ? " · gift sent 🎂" : " · gift not sent yet"}
+                    {m.lastBirthdayGiftYear === thisYear ? " · gift given 🎂" : ""}
                   </div>
                 </div>
               </div>
 
               <button
-                disabled={sendingGiftId === m.id}
+                disabled={sendingGiftId === m.id || m.lastBirthdayGiftYear === thisYear}
                 onClick={() => sendBirthdayGift(m)}
                 style={{
                   background: sendingGiftId === m.id ? "#222" : "transparent",
                   border: "1px solid #3a0055",
                   borderRadius: 8,
                   padding: "6px 10px",
-                  color: giftSentIds.has(m.id) ? "#00ff88" : "#aaa",
+                  color: m.lastBirthdayGiftYear === thisYear ? "#00ff88" : "#aaa",
                   fontSize: 11,
                   cursor: sendingGiftId === m.id ? "default" : "pointer",
                 }}
               >
-                {sendingGiftId === m.id ? "Sending..." : giftSentIds.has(m.id) ? "Sent ✓" : "Send Gift"}
+                {sendingGiftId === m.id ? "Adding..." : m.lastBirthdayGiftYear === thisYear ? "Given ✓" : "Give 200 pts"}
               </button>
             </div>
           ))}
@@ -689,65 +584,6 @@ function OverviewTab({
           )}
         </div>
       )}
-
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
-        <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16 }}>
-          <div style={{ color: "#fff", fontSize: 14, fontWeight: 700, marginBottom: 14 }}>Messaging Stats</div>
-          {[
-            { label: "Messages sent (this month)", value: blasts.length.toString(), color: "#fff" },
-            { label: "Birthdays today", value: `${birthdayMembers.length}`, color: "#fff" },
-            { label: "Total members reached", value: members.length.toString(), color: "#fff" },
-          ].map((s) => (
-            <div
-              key={s.label}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                marginBottom: 10,
-              }}
-            >
-              <span style={{ color: "#888", fontSize: 11 }}>{s.label}</span>
-              <span style={{ color: s.color, fontSize: 12, fontWeight: 700 }}>{s.value}</span>
-            </div>
-          ))}
-
-          <button
-            onClick={onGoMessaging}
-            style={{
-              width: "100%",
-              marginTop: 8,
-              padding: "10px",
-              background: "linear-gradient(135deg, #BF00FF, #ff6b9d)",
-              border: "none",
-              borderRadius: 10,
-              color: "#fff",
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: "pointer",
-            }}
-          >
-            Send a Message
-          </button>
-        </div>
-
-        <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16 }}>
-          <div style={{ color: "#fff", fontSize: 14, fontWeight: 700, marginBottom: 14 }}>Recent Blasts</div>
-          {blasts.length === 0 && <div style={{ color: "#555", fontSize: 12 }}>No blasts yet</div>}
-          {blasts.slice(0, 3).map((b) => (
-            <div
-              key={b.id}
-              style={{ marginBottom: 10, paddingBottom: 10, borderBottom: "1px solid #1a0030" }}
-            >
-              <div style={{ color: "#ccc", fontSize: 11, marginBottom: 2 }}>
-                "{b.message.slice(0, 30)}..."
-              </div>
-              <div style={{ color: "#888", fontSize: 10 }}>{b.recipientCount} members</div>
-              <div style={{ color: "#00ff88", fontSize: 10 }}>{new Date(b.sentAt).toLocaleDateString()}</div>
-            </div>
-          ))}
-        </div>
-      </div>
 
       {upcomingEvents.length > 0 && (
         <div
@@ -792,43 +628,9 @@ function OverviewTab({
   );
 }
 
-function MembersTab({ clubId, members, showBirthdays }: { clubId: string; members: Member[]; showBirthdays: boolean }) {
+function MembersTab({ members, showBirthdays }: { members: Member[]; showBirthdays: boolean }) {
   const [search, setSearch] = useState("");
   const [filterTier, setFilterTier] = useState("All");
-  const [tableLabels, setTableLabels] = useState<Record<string, string>>({});
-  const [sendingTableId, setSendingTableId] = useState<string | null>(null);
-  const [tableSentIds, setTableSentIds] = useState<Set<string>>(new Set());
-  const [tableError, setTableError] = useState("");
-
-  async function sendTableReady(m: Member) {
-    const label = (tableLabels[m.id] || "").trim();
-    if (!label) {
-      setTableError("Enter a table number or name first.");
-      return;
-    }
-    setTableError("");
-    setSendingTableId(m.id);
-    try {
-      const resp = await fetch("/api/send-sms", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          clubId,
-          memberId: m.id,
-          message: `Your table (${label}) is ready! Head on in 🍾`,
-          activityType: "table_ready",
-          activityDescription: `🪧 Table ready · ${label}`,
-        }),
-      });
-      const result = await resp.json();
-      if (!resp.ok) throw new Error(result?.error || "Failed to send text.");
-      setTableSentIds((prev) => new Set(prev).add(m.id));
-    } catch (e: any) {
-      setTableError(e.message || "Could not send table-ready text.");
-    } finally {
-      setSendingTableId(null);
-    }
-  }
 
   const filtered = members.filter((m) => {
     const ms =
@@ -887,14 +689,7 @@ function MembersTab({ clubId, members, showBirthdays }: { clubId: string; member
       {filtered.length === 0 && <div style={{ textAlign: "center", color: "#555", padding: "40px 0" }}>No members found</div>}
 
       {filtered.map((m) => {
-        const isBday =
-          showBirthdays &&
-          m.birthday &&
-          (() => {
-            const b = new Date(m.birthday);
-            const t = new Date();
-            return b.getMonth() === t.getMonth() && b.getDate() === t.getDate();
-          })();
+        const isBday = showBirthdays && isBirthdayToday(m.birthday);
 
         return (
           <div
@@ -940,7 +735,7 @@ function MembersTab({ clubId, members, showBirthdays }: { clubId: string; member
               </div>
               <div style={{ color: "#666", fontSize: 12 }}>@{m.username}</div>
               {showBirthdays && m.birthday && (
-                <div style={{ color: "#555", fontSize: 11 }}>🗓 {new Date(m.birthday).toLocaleDateString()}</div>
+                <div style={{ color: "#555", fontSize: 11 }}>🗓 {parseBirthday(m.birthday)?.toLocaleDateString()}</div>
               )}
             </div>
 
@@ -957,71 +752,21 @@ function MembersTab({ clubId, members, showBirthdays }: { clubId: string; member
         );
       })}
 
-      <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginTop: 16 }}>
-        <div style={{ color: "#fff", fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Table Ready</div>
-        <div style={{ color: "#888", fontSize: 12, marginBottom: 14 }}>
-          Text a member when their table is ready.
-        </div>
-
-        {filtered.length === 0 && (
-          <div style={{ textAlign: "center", color: "#555", padding: "12px 0" }}>No members found</div>
-        )}
-
-        {filtered.map((m) => (
-          <div
-            key={`table-${m.id}`}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              marginBottom: 10,
-            }}
-          >
-            <div style={{ color: "#ccc", fontSize: 13, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {m.displayName || m.username}
-            </div>
-            <input
-              value={tableLabels[m.id] || ""}
-              onChange={(e) => setTableLabels((prev) => ({ ...prev, [m.id]: e.target.value }))}
-              placeholder="Table #"
-              style={{
-                width: 90,
-                background: "#1a002a",
-                border: "1px solid #3a0055",
-                borderRadius: 8,
-                padding: "6px 10px",
-                color: "#fff",
-                fontSize: 12,
-                outline: "none",
-                flexShrink: 0,
-              }}
-            />
-            <button
-              disabled={sendingTableId === m.id}
-              onClick={() => sendTableReady(m)}
-              style={{
-                background: "#BF00FF22",
-                border: "1px solid #BF00FF",
-                borderRadius: 8,
-                padding: "6px 12px",
-                color: "#BF00FF",
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: sendingTableId === m.id ? "default" : "pointer",
-                flexShrink: 0,
-              }}
-            >
-              {sendingTableId === m.id ? "Sending..." : tableSentIds.has(m.id) ? "Sent ✓" : "Text"}
-            </button>
-          </div>
-        ))}
-        {tableError && <div style={{ color: "#ff6688", fontSize: 11, marginTop: 6 }}>{tableError}</div>}
-      </div>
     </div>
   );
 }
 
-function ScannerTab({ clubId, clubName, pointSettings }: { clubId: string; clubName: string; pointSettings: PointSettings | null }) {
+function ScannerTab({
+  clubId,
+  clubName,
+  pointSettings,
+  onMemberUpdate,
+}: {
+  clubId: string;
+  clubName: string;
+  pointSettings: PointSettings | null;
+  onMemberUpdate: (id: string, patch: Partial<Member>) => void;
+}) {
   const [mode, setMode] = useState<"door" | "bar">("door");
   const [scanning, setScanning] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -1034,6 +779,10 @@ function ScannerTab({ clubId, clubName, pointSettings }: { clubId: string; clubN
   } | null>(null);
   const [search, setSearch] = useState("");
   const scannerRef = useRef<Html5QrcodeScanner | null>(null);
+  // The camera callback is created once, so it reads the current mode from a ref.
+  const modeRef = useRef(mode);
+  const busyRef = useRef(false);
+  modeRef.current = mode;
 
   useEffect(() => {
     return () => {
@@ -1071,6 +820,9 @@ function ScannerTab({ clubId, clubName, pointSettings }: { clubId: string; clubN
   }
 
   async function awardPointsToMember(memberId: string) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    const mode = modeRef.current;
     setProcessing(true);
 
     try {
@@ -1111,35 +863,27 @@ function ScannerTab({ clubId, clubName, pointSettings }: { clubId: string; clubN
 
       const subscription = member.subscription ?? "free";
       const pts = Math.round(base * (multipliers[subscription] ?? 1));
-      const currentPoints = Number(member.points ?? 0);
-      const newPoints = currentPoints + pts;
-
-      let newTier = "Access";
-      if (newPoints >= (ps.tierThresholds?.obsidian ?? 5000)) newTier = "Obsidian";
-      else if (newPoints >= (ps.tierThresholds?.gold ?? 1500)) newTier = "Gold";
-      else if (newPoints >= (ps.tierThresholds?.silver ?? 500)) newTier = "Silver";
-
-      await updateDoc(userRef, {
-        points: increment(pts),
-        tier: newTier,
-      });
-
-      await setDoc(
-        clubMemberRef,
-        {
+      // Points belong to this club only, so the balance lives on the club's member record.
+      const thresholds = ps.tierThresholds ?? DEFAULT_THRESHOLDS;
+      const saved = await runTransaction(db, async (tx) => {
+        const existing = (await tx.get(clubMemberRef)).data();
+        const newPoints = Number(existing?.points ?? 0) + pts;
+        const record = {
           displayName: member.displayName ?? "",
           username: member.username ?? "",
           photoURL: member.photoURL ?? "",
           birthday: member.birthday ?? "",
-          joinedAt: member.joinedAt ?? Date.now(),
+          phone: member.phone ?? "",
+          joinedAt: existing?.joinedAt ?? Date.now(),
           subscription,
           points: newPoints,
-          tier: newTier,
-          lastScanType: mode,
-          lastScanAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
+          tier: tierFor(newPoints, thresholds),
+        };
+        tx.set(clubMemberRef, { ...record, lastScanType: mode, lastScanAt: serverTimestamp() }, { merge: true });
+        return record;
+      });
+      onMemberUpdate(memberId, saved);
+      const newTier = saved.tier;
 
       await addDoc(collection(db, "users", memberId, "activity"), {
         type: mode === "door" ? "door_scan" : "bar_scan",
@@ -1177,6 +921,7 @@ function ScannerTab({ clubId, clubName, pointSettings }: { clubId: string; clubN
         msg: "Something went wrong.",
       });
     } finally {
+      busyRef.current = false;
       setProcessing(false);
     }
   }
@@ -1204,14 +949,19 @@ function ScannerTab({ clubId, clubName, pointSettings }: { clubId: string; clubN
       setProcessing(true);
 
       const membersSnap = await getDocs(collection(db, "clubs", clubId, "members"));
-      const q = search.trim().toLowerCase();
+      const q = search.trim().toLowerCase().replace(/^@/, "");
+      const digits = /^[\d\s()+.-]+$/.test(q) ? q.replace(/\D/g, "") : "";
 
       const found = membersSnap.docs.find((d) => {
         const data = d.data() as any;
         const name = String(data.displayName ?? "").toLowerCase();
         const username = String(data.username ?? "").toLowerCase();
         const phone = String(data.phone ?? "").toLowerCase();
-        return name.includes(q) || username.includes(q) || phone.includes(q);
+        return (
+          name.includes(q) ||
+          username.includes(q) ||
+          (digits.length >= 4 && phone.replace(/\D/g, "").includes(digits))
+        );
       });
 
       if (!found) {
@@ -1450,202 +1200,17 @@ function ScannerTab({ clubId, clubName, pointSettings }: { clubId: string; clubN
   );
 }
 
-function MessagingTab({
-  clubId,
-  members,
-  blasts,
-  onBlastSent,
-}: {
-  clubId: string;
-  members: Member[];
-  blasts: Blast[];
-  onBlastSent: (b: Blast) => void;
-}) {
-  const [msg, setMsg] = useState("");
-  const [target, setTarget] = useState("all");
-  const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
-
-  const targets = [
-    { value: "all", label: `All ${members.length}` },
-    { value: "elite", label: `Elite ${members.filter((m) => m.subscription === "elite").length}` },
-    { value: "vip", label: `VIP ${members.filter((m) => m.subscription === "vip").length}` },
-    { value: "starter", label: `Starter ${members.filter((m) => m.subscription === "starter").length}` },
-  ];
-
-  const targetCount =
-    target === "all" ? members.length : members.filter((m) => m.subscription === target).length;
-
-  async function sendBlast() {
-    if (!msg.trim()) return;
-    setSending(true);
-
-    try {
-      const ref2 = await addDoc(collection(db, "clubs", clubId, "bubbleBlasts"), {
-        message: msg,
-        targetTier: target,
-        sentAt: Date.now(),
-        recipientCount: targetCount,
-      });
-
-      onBlastSent({
-        id: ref2.id,
-        message: msg,
-        targetTier: target,
-        sentAt: Date.now(),
-        recipientCount: targetCount,
-      });
-
-      setSent(true);
-      setMsg("");
-      setTimeout(() => setSent(false), 3000);
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setSending(false);
-    }
-  }
-
+function MessagingTab() {
   return (
     <div style={{ paddingTop: 20 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-        <div style={{ color: "#fff", fontSize: 22, fontWeight: 800 }}>Messages</div>
-        <button
-          onClick={sendBlast}
-          style={{
-            background: "linear-gradient(135deg, #BF00FF, #ff6b9d)",
-            border: "none",
-            borderRadius: 10,
-            padding: "10px 16px",
-            color: "#fff",
-            fontSize: 13,
-            fontWeight: 700,
-            cursor: "pointer",
-          }}
-        >
-          📣 Blast All
-        </button>
+      <div style={{ color: "#fff", fontSize: 22, fontWeight: 800, marginBottom: 16 }}>Messages</div>
+      <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 24, textAlign: "center" }}>
+        <div style={{ fontSize: 32, marginBottom: 10 }}>📣</div>
+        <div style={{ color: "#fff", fontSize: 15, fontWeight: 700, marginBottom: 6 }}>Texting is coming soon</div>
+        <div style={{ color: "#888", fontSize: 13 }}>
+          Blasts and table-ready texts are not turned on yet, so nothing can be sent to members from here.
+        </div>
       </div>
-
-      {sent && (
-        <div
-          style={{
-            background: "#00301a",
-            border: "1px solid #00ff88",
-            borderRadius: 12,
-            padding: "14px",
-            textAlign: "center",
-            color: "#00ff88",
-            fontSize: 14,
-            marginBottom: 16,
-          }}
-        >
-          ✅ Blast sent to {targetCount} members!
-        </div>
-      )}
-
-      <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-          <span style={{ fontSize: 18 }}>📣</span>
-          <span style={{ color: "#fff", fontSize: 15, fontWeight: 700 }}>Send a Blast</span>
-        </div>
-
-        <div style={{ color: "#888", fontSize: 13, marginBottom: 12 }}>
-          One message → every member&apos;s phone instantly.
-        </div>
-
-        <textarea
-          value={msg}
-          onChange={(e) => setMsg(e.target.value)}
-          rows={3}
-          placeholder="Tonight at [club] — doors open at 10pm..."
-          style={{
-            width: "100%",
-            background: "#1a002a",
-            border: "1px solid #3a0055",
-            borderRadius: 10,
-            padding: "12px 14px",
-            color: "#fff",
-            fontSize: 13,
-            boxSizing: "border-box",
-            outline: "none",
-            resize: "none",
-            fontFamily: "inherit",
-            marginBottom: 12,
-          }}
-        />
-
-        <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
-          {targets.map((t) => (
-            <button
-              key={t.value}
-              onClick={() => setTarget(t.value)}
-              style={{
-                background: target === t.value ? "#BF00FF" : "#1a002a",
-                border: `1px solid ${target === t.value ? "#BF00FF" : "#3a0055"}`,
-                borderRadius: 20,
-                padding: "5px 12px",
-                color: target === t.value ? "#fff" : "#aaa",
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              {t.label}
-            </button>
-          ))}
-          <span style={{ color: "#888", fontSize: 12, alignSelf: "center", marginLeft: "auto" }}>
-            {targetCount} members
-          </span>
-        </div>
-
-        <button
-          onClick={sendBlast}
-          disabled={sending || !msg.trim()}
-          style={{
-            width: "100%",
-            padding: "13px",
-            background: msg.trim() ? "linear-gradient(135deg, #BF00FF, #ff6b9d)" : "#2a0040",
-            border: "none",
-            borderRadius: 12,
-            color: msg.trim() ? "#fff" : "#555",
-            fontSize: 14,
-            fontWeight: 700,
-            cursor: msg.trim() ? "pointer" : "not-allowed",
-          }}
-        >
-          {sending ? "Sending..." : "Send Blast Now"}
-        </button>
-      </div>
-
-      <div style={{ color: "#aaa", fontSize: 11, fontWeight: 600, letterSpacing: 1, marginBottom: 10 }}>
-        RECENT BLASTS
-      </div>
-
-      {blasts.length === 0 && <div style={{ color: "#555", fontSize: 13, textAlign: "center", padding: "20px 0" }}>No blasts sent yet</div>}
-
-      {blasts.map((b) => (
-        <div
-          key={b.id}
-          style={{
-            background: "#110018",
-            border: "1px solid #2a0040",
-            borderRadius: 12,
-            padding: "14px",
-            marginBottom: 10,
-          }}
-        >
-          <div style={{ color: "#fff", fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
-            "{b.message.slice(0, 60)}{b.message.length > 60 ? "..." : ""}"
-          </div>
-          <div style={{ display: "flex", justifyContent: "space-between" }}>
-            <span style={{ color: "#888", fontSize: 12 }}>
-              {b.recipientCount} members · {b.targetTier === "all" ? "Everyone" : b.targetTier}
-            </span>
-            <span style={{ color: "#00ff88", fontSize: 12 }}>{new Date(b.sentAt).toLocaleDateString()}</span>
-          </div>
-        </div>
-      ))}
     </div>
   );
 }
@@ -1654,13 +1219,25 @@ function RewardsTab({
   clubId,
   rewards,
   onRewardAdded,
+  onRewardRemoved,
 }: {
   clubId: string;
   rewards: Reward[];
   onRewardAdded: (r: Reward) => void;
+  onRewardRemoved: (id: string) => void;
 }) {
   const [form, setForm] = useState({ name: "", pts: 500, emoji: "🍾", desc: "" });
   const [saving, setSaving] = useState(false);
+
+  async function removeReward(r: Reward) {
+    if (!window.confirm(`Remove "${r.name}"?`)) return;
+    try {
+      await deleteDoc(doc(db, "clubs", clubId, "rewards", r.id));
+      onRewardRemoved(r.id);
+    } catch (e) {
+      console.error(e);
+    }
+  }
 
   async function publishReward() {
     if (!form.name.trim()) return;
@@ -1697,7 +1274,10 @@ function RewardsTab({
 
   return (
     <div style={{ paddingTop: 20 }}>
-      <div style={{ color: "#fff", fontSize: 22, fontWeight: 800, marginBottom: 16 }}>Rewards</div>
+      <div style={{ color: "#fff", fontSize: 22, fontWeight: 800, marginBottom: 6 }}>Rewards</div>
+      <div style={{ color: "#888", fontSize: 13, marginBottom: 16 }}>
+        Members can't see or redeem rewards in the app yet. That is coming soon.
+      </div>
 
       {rewards.length > 0 && (
         <div
@@ -1712,7 +1292,7 @@ function RewardsTab({
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "1fr 80px 70px 80px 50px",
+              gridTemplateColumns: "1fr 70px 40px 70px 70px",
               padding: "10px 14px",
               borderBottom: "1px solid #1a0030",
             }}
@@ -1729,7 +1309,7 @@ function RewardsTab({
               key={r.id}
               style={{
                 display: "grid",
-                gridTemplateColumns: "1fr 80px 70px 80px 50px",
+                gridTemplateColumns: "1fr 70px 40px 70px 70px",
                 padding: "13px 14px",
                 borderBottom: "1px solid #1a0030",
                 alignItems: "center",
@@ -1756,6 +1336,7 @@ function RewardsTab({
                 {r.status}
               </div>
               <button
+                onClick={() => removeReward(r)}
                 style={{
                   background: "transparent",
                   border: "1px solid #3a0055",
@@ -1766,7 +1347,7 @@ function RewardsTab({
                   cursor: "pointer",
                 }}
               >
-                Edit
+                Remove
               </button>
             </div>
           ))}
@@ -1836,14 +1417,30 @@ function RewardsTab({
   );
 }
 
+function NumberRow({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+      <span style={{ color: "#ccc", fontSize: 13 }}>{label}</span>
+      <input
+        type="number"
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        style={{ width: 80, background: "#1a002a", border: "1px solid #3a0055", borderRadius: 8, padding: "8px 10px", color: "#fff", fontSize: 13, outline: "none", textAlign: "center" }}
+      />
+    </div>
+  );
+}
+
 function SettingsTab({
   clubId,
   pointSettings,
   club,
+  onSaved,
 }: {
   clubId: string;
   pointSettings: PointSettings | null;
   club: ClubProfile;
+  onSaved: (club: ClubProfile, settings: PointSettings) => void;
 }) {
   const [ps, setPs] = useState<PointSettings>(
     pointSettings || {
@@ -1887,10 +1484,13 @@ useEffect(() => {
         subscription: clubDraft.subscription || "basic",
         perks: clubDraft.perks || {},
         primaryColor: clubDraft.primaryColor || "",
+        bio: clubDraft.bio || "",
+        coverPrice: clubDraft.coverPrice ?? null,
       },
       { merge: true }
     );
 
+    onSaved(clubDraft, ps);
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   } catch (e) {
@@ -1901,7 +1501,7 @@ useEffect(() => {
 }
 
   const fStyle: React.CSSProperties = {
-    width: 72,
+    width: "100%",
     background: "#1a002a",
     border: "1px solid #3a0055",
     borderRadius: 8,
@@ -1910,17 +1510,7 @@ useEffect(() => {
     fontSize: 13,
     boxSizing: "border-box",
     outline: "none",
-    textAlign: "center",
   };
-
-  function Row({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
-    return (
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-        <span style={{ color: "#ccc", fontSize: 13 }}>{label}</span>
-        <input type="number" value={value} onChange={(e) => onChange(Number(e.target.value))} style={fStyle} />
-      </div>
-    );
-  }
 
   return (
     <div style={{ paddingTop: 20, display: "flex", flexDirection: "column", gap: 14 }}>
@@ -1946,28 +1536,26 @@ useEffect(() => {
         <div style={{ color: "#aaa", fontSize: 11, fontWeight: 600, letterSpacing: 1, marginBottom: 12 }}>
           POINTS EARNED
         </div>
-        <Row label="Door scan" value={ps.doorScan} onChange={(v) => setPs((p) => ({ ...p, doorScan: v }))} />
-        <Row label="Bar scan" value={ps.barScan} onChange={(v) => setPs((p) => ({ ...p, barScan: v }))} />
-        <Row label="Referral bonus" value={ps.referral} onChange={(v) => setPs((p) => ({ ...p, referral: v }))} />
-        <Row label="Profile pic" value={ps.profilePic} onChange={(v) => setPs((p) => ({ ...p, profilePic: v }))} />
-        <Row label="Welcome bonus" value={ps.welcomeBonus} onChange={(v) => setPs((p) => ({ ...p, welcomeBonus: v }))} />
+        <NumberRow label="Door scan" value={ps.doorScan} onChange={(v) => setPs((p) => ({ ...p, doorScan: v }))} />
+        <NumberRow label="Bar scan" value={ps.barScan} onChange={(v) => setPs((p) => ({ ...p, barScan: v }))} />
+        <NumberRow label="Welcome bonus" value={ps.welcomeBonus} onChange={(v) => setPs((p) => ({ ...p, welcomeBonus: v }))} />
       </div>
 
       <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16 }}>
         <div style={{ color: "#aaa", fontSize: 11, fontWeight: 600, letterSpacing: 1, marginBottom: 12 }}>
           TIER THRESHOLDS
         </div>
-        <Row
+        <NumberRow
           label="Silver"
           value={ps.tierThresholds.silver}
           onChange={(v) => setPs((p) => ({ ...p, tierThresholds: { ...p.tierThresholds, silver: v } }))}
         />
-        <Row
+        <NumberRow
           label="Gold"
           value={ps.tierThresholds.gold}
           onChange={(v) => setPs((p) => ({ ...p, tierThresholds: { ...p.tierThresholds, gold: v } }))}
         />
-        <Row
+        <NumberRow
           label="Obsidian"
           value={ps.tierThresholds.obsidian}
           onChange={(v) => setPs((p) => ({ ...p, tierThresholds: { ...p.tierThresholds, obsidian: v } }))}
@@ -1978,17 +1566,17 @@ useEffect(() => {
         <div style={{ color: "#aaa", fontSize: 11, fontWeight: 600, letterSpacing: 1, marginBottom: 12 }}>
           EARN MULTIPLIERS
         </div>
-        <Row
+        <NumberRow
           label="Free"
           value={ps.tierMultipliers.free}
           onChange={(v) => setPs((p) => ({ ...p, tierMultipliers: { ...p.tierMultipliers, free: v } }))}
         />
-        <Row
+        <NumberRow
           label="VIP"
           value={ps.tierMultipliers.vip}
           onChange={(v) => setPs((p) => ({ ...p, tierMultipliers: { ...p.tierMultipliers, vip: v } }))}
         />
-        <Row
+        <NumberRow
           label="Elite"
           value={ps.tierMultipliers.elite}
           onChange={(v) => setPs((p) => ({ ...p, tierMultipliers: { ...p.tierMultipliers, elite: v } }))}
@@ -2068,6 +1656,27 @@ useEffect(() => {
       type="text"
       value={clubDraft.website || ""}
       onChange={(e) => setClubDraft((prev) => ({ ...prev, website: e.target.value }))}
+      style={fStyle}
+    />
+  </div>
+
+  <div style={{ marginBottom: 10 }}>
+    <div style={{ color: "#ccc", fontSize: 13, marginBottom: 6 }}>About your club</div>
+    <textarea
+      value={clubDraft.bio || ""}
+      onChange={(e) => setClubDraft((prev) => ({ ...prev, bio: e.target.value }))}
+      rows={3}
+      style={{ ...fStyle, resize: "vertical", fontFamily: "inherit" }}
+    />
+  </div>
+
+  <div style={{ marginBottom: 10 }}>
+    <div style={{ color: "#ccc", fontSize: 13, marginBottom: 6 }}>Cover price ($, leave blank to hide)</div>
+    <input
+      type="number"
+      min="0"
+      value={clubDraft.coverPrice ?? ""}
+      onChange={(e) => setClubDraft((prev) => ({ ...prev, coverPrice: e.target.value === "" ? null : Number(e.target.value) }))}
       style={fStyle}
     />
   </div>

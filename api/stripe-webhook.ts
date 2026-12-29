@@ -1,17 +1,19 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import * as admin from "firebase-admin";
+import { cert, getApps, initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
 
-if (!admin.apps.length) {
-  admin.initializeApp({
-    credential: admin.credential.cert({
-      projectId: process.env.FIREBASE_PROJECT_ID,
-      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-      privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n"),
-    }),
-  });
+function database() {
+  if (!getApps().length) {
+    initializeApp({
+      credential: cert({
+        projectId: process.env.FIREBASE_PROJECT_ID,
+        clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+        privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n"),
+      }),
+    });
+  }
+  return getFirestore();
 }
-
-const db = admin.firestore();
 
 const MEMBER_PRICE_TO_PLAN: Record<string, string> = {
   "price_1TlYvfBprLkwkiEd4eJzkZUU": "starter",
@@ -57,7 +59,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!priceId) return res.status(200).end();
 
       // Find user by email in Firestore
-      const usersSnap = await db.collection("users").where("email", "==", customerEmail).limit(1).get();
+      const usersSnap = await database().collection("users").where("email", "==", customerEmail).limit(1).get();
       if (usersSnap.empty) return res.status(200).end();
 
       const userDoc = usersSnap.docs[0];

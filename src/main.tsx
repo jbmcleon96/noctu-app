@@ -1,8 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { onAuthStateChanged } from "firebase/auth";
-import { auth } from "./firebase";
 import "./index.css";
 import Dashboard from "./pages/Dashboard";
 import ClubsPage from "./pages/ClubsPage";
@@ -12,31 +10,12 @@ import MemberSignUpPage from "./pages/MemberSignUpPage";
 import MemberTiersPage from "./pages/MemberTiersPage";
 import OwnerDashboard from "./pages/OwnerDashboard";
 import OwnerOnboarding from "./pages/OwnerOnboarding";
-import OwnerQRScanner from "./pages/OwnerQRScanner";
 import OwnerSignInPage from "./pages/OwnerSignInPage";
 import OwnerSignUpPage from "./pages/OwnerSignUpPage";
 import SignInPage from "./pages/SignInPage";
 import { AuthProvider } from "./providers/AuthProvider";
 import PrivacyPolicyPage from "./pages/PrivacyPolicyPage";
 import TermsOfServicePage from "./pages/TermsOfServicePage";
-
-function OwnerScannerRoute() {
-  const [clubId, setClubId] = useState<string | null | undefined>(undefined);
-
-  useEffect(() => onAuthStateChanged(auth, (user) => setClubId(user ? user.uid : null)), []);
-
-  if (clubId === undefined) return null;
-  if (clubId === null) return <Navigate to="/owner-signin" replace />;
-  return <OwnerQRScanner clubId={clubId} />;
-}
-
-function AdminPlaceholder() {
-  return (
-    <main style={{ minHeight: "100vh", background: "#07010a", color: "#fff", display: "grid", placeItems: "center", padding: 24 }}>
-      <div><h1 style={{ marginBottom: 12 }}>Admin</h1><p>Admin route is loading.</p></div>
-    </main>
-  );
-}
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
@@ -56,10 +35,12 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           <Route path="/clubs/:clubId" element={<ClubDetailPage />} />
           <Route path="/owner-dashboard" element={<OwnerDashboard />} />
           <Route path="/owner-onboarding" element={<OwnerOnboarding />} />
-          <Route path="/owner-qr-scanner" element={<OwnerScannerRoute />} />
-          <Route path="/admin" element={<AdminPlaceholder />} />
+          <Route path="/owner-qr-scanner" element={<Navigate to="/owner-dashboard" replace />} />
+          <Route path="/checkout-success" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/checkout-cancelled" element={<Navigate to="/dashboard" replace />} />
           <Route path="/privacy" element={<PrivacyPolicyPage />} />
           <Route path="/terms" element={<TermsOfServicePage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>

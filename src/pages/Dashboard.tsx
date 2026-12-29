@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../providers/AuthProvider";
 import { db, storage } from "../firebase";
 import {
@@ -13,10 +13,10 @@ import {
   orderBy,
   limit,
   serverTimestamp,
-  increment,
 } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { QRCodeSVG } from "qrcode.react";
+import { DEFAULT_THRESHOLDS, type TierThresholds } from "../lib/loyalty";
 
 type FirestoreDateLike =
   | number
@@ -63,6 +63,12 @@ interface Club {
   primaryColor?: string;
 }
 
+interface Membership {
+  points: number;
+  tier: string;
+  thresholds: TierThresholds;
+}
+
 interface EventItem {
   id: string;
   title?: string;
@@ -78,13 +84,6 @@ const TIER_COLORS: Record<string, string> = {
   Silver: "#C0C0C0",
   Gold: "#FFD700",
   Obsidian: "#BF00FF",
-};
-
-const TIER_THRESHOLDS: Record<string, number> = {
-  Access: 0,
-  Silver: 500,
-  Gold: 1500,
-  Obsidian: 5000,
 };
 
 // Turn on once clubs can be paid their share of subscriptions.
@@ -151,6 +150,7 @@ const ACTIVITY_META: Record<string, { icon: string; label: string }> = {
   bar_scan: { icon: "🍹", label: "Bar scan" },
   referral_sent: { icon: "🎉", label: "Referral bonus" },
   referral_welcome: { icon: "🌙", label: "Welcome bonus" },
+  welcome_bonus: { icon: "🌙", label: "Welcome bonus" },
   profile_pic: { icon: "📸", label: "Profile pic" },
   gallery_photo: { icon: "🖼️", label: "Gallery photo" },
   table_ready: { icon: "📱", label: "Table notification" },
@@ -175,7 +175,7 @@ function activityWhen(value: FirestoreDateLike) {
 }
 
 export default function Dashboard() {
-  const { user, logout } = useAuth();
+  const { user, loading: authLoading, logout } = useAuth();
   const navigate = useNavigate();
 
   const profileInputRef = useRef<HTMLInputElement>(null);
@@ -185,6 +185,8 @@ export default function Dashboard() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [clubs, setClubs] = useState<Club[]>([]);
+  const [memberships, setMemberships] = useState<Record<string, Membership>>({});
+  const [selectedClubId, setSelectedClubId] = useState("");
   const [events, setEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -194,7 +196,6 @@ export default function Dashboard() {
   const [usernameInput, setUsernameInput] = useState("");
   const [birthdayInput, setBirthdayInput] = useState("");
   const [savingUsername, setSavingUsername] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
 
   const uid = user?.uid ?? "";
@@ -264,9 +265,6 @@ useEffect(() => {
           setBirthdayInput(data.birthday ?? "");
           if (!data.username) setShowUsernameModal(true);
         } else {
-          const stashedPhone = sessionStorage.getItem("noctu_signup_phone") ?? "";
-          const stashedReferralCode = sessionStorage.getItem("noctu_referral_code") ?? "";
-
           const starterProfile: Profile = {
             displayName: user?.displayName ?? "",
             username: "",
@@ -276,38 +274,20 @@ useEffect(() => {
             tier: "Access",
             subscription: "free",
             referralCode: uid.slice(0, 6).toUpperCase(),
-            phone: stashedPhone,
+            phone: "",
             birthday: "",
             createdAt: Date.now(),
           };
 
           await setDoc(doc(db, "users", uid), {
             ...starterProfile,
+            email: user?.email ?? "",
             createdAt: serverTimestamp(),
           });
 
           setProfile(starterProfile);
           setShowUsernameModal(true);
 
-          // If they signed up with a referral code, award both sides their points server-side.
-          if (stashedReferralCode) {
-            try {
-              const resp = await fetch("/api/process-referral", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ referralCode: stashedReferralCode, newUserId: uid }),
-              });
-              const result = await resp.json();
-              if (result?.referrerFound) {
-                setProfile((p) => (p ? { ...p, points: (p.points ?? 0) + 200 } : p));
-              }
-            } catch (e) {
-              console.error("Referral processing error:", e);
-            } finally {
-              sessionStorage.removeItem("noctu_referral_code");
-            }
-          }
-          sessionStorage.removeItem("noctu_signup_phone");
         }
 
     
@@ -321,6 +301,7 @@ useEffect(() => {
         const clubSnap = await getDocs(collection(db, "clubs"));
         const userClubs: Club[] = [];
         const allEvents: EventItem[] = [];
+        const balances: Record<string, Membership> = {};
 
         for (const cd of clubSnap.docs) {
           const clubData = cd.data() as Omit<Club, "id">;
@@ -328,6 +309,15 @@ useEffect(() => {
 
           if (memberSnap.exists()) {
             userClubs.push({ id: cd.id, ...clubData });
+
+            // Each club keeps its own points balance on the member record.
+            const settingsSnap = await getDoc(doc(db, "clubs", cd.id, "settings", "points"));
+            const member = memberSnap.data();
+            balances[cd.id] = {
+              points: Number(member.points ?? 0),
+              tier: member.tier || "Access",
+              thresholds: { ...DEFAULT_THRESHOLDS, ...(settingsSnap.data()?.tierThresholds ?? {}) },
+            };
 
             const evSnap = await getDocs(
               query(collection(db, "clubs", cd.id, "events"), orderBy("date", "asc"), limit(5))
@@ -346,6 +336,7 @@ useEffect(() => {
         }
 
         setClubs(userClubs);
+        setMemberships(balances);
         setEvents(
           allEvents
             .filter((e) => toMillis(e.date) >= Date.now())
@@ -397,19 +388,7 @@ useEffect(() => {
       const url = await getDownloadURL(avatarRef);
       await updateDoc(doc(db, "users", uid), { photoURL: url });
 
-      if (!profile?.photoURL) {
-        await updateDoc(doc(db, "users", uid), { points: increment(200) });
-        await setDoc(doc(db, "users", uid, "activity", "profile_pic"), {
-          type: "profile_pic",
-          points: 200,
-          description: "📸 Profile pic added · +200 pts",
-          createdAt: serverTimestamp(),
-        });
-      }
-
-      setProfile((p) =>
-        p ? { ...p, photoURL: url, points: p.photoURL ? p.points : (p.points ?? 0) + 200 } : p
-      );
+      setProfile((p) => (p ? { ...p, photoURL: url } : p));
     } catch (e) {
       console.error("Photo upload error:", e);
     } finally {
@@ -429,30 +408,11 @@ useEffect(() => {
 
       const currentGallery = Array.isArray(profile?.galleryPhotos) ? [...profile!.galleryPhotos] : [];
       while (currentGallery.length < 3) currentGallery.push("");
-      const isNewPhoto = !currentGallery[index];
       currentGallery[index] = url;
 
       await updateDoc(doc(db, "users", uid), { galleryPhotos: currentGallery });
 
-      if (isNewPhoto) {
-        await updateDoc(doc(db, "users", uid), { points: increment(100) });
-        await setDoc(doc(db, "users", uid, "activity", `gallery_${index}_${Date.now()}`), {
-          type: "gallery_photo",
-          points: 100,
-          description: `🖼️ Gallery photo ${index + 1} added · +100 pts`,
-          createdAt: serverTimestamp(),
-        });
-      }
-
-      setProfile((p) =>
-        p
-          ? {
-              ...p,
-              galleryPhotos: currentGallery,
-              points: isNewPhoto ? (p.points ?? 0) + 100 : p.points,
-            }
-          : p
-      );
+      setProfile((p) => (p ? { ...p, galleryPhotos: currentGallery } : p));
     } catch (e) {
       console.error("Gallery upload error:", e);
     } finally {
@@ -460,25 +420,15 @@ useEffect(() => {
     }
   }
 
-  function copyReferral() {
-    if (profile?.referralCode) {
-      navigator.clipboard.writeText(profile.referralCode);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  }
-
-  async function shareReferral() {
-    if (!profile?.referralCode) return;
-    const shareUrl = `${window.location.origin}/signup?ref=${profile.referralCode}`;
-    const shareText = `Join me on Noctü 🌙 Sign up with my link and we both get bonus points: ${shareUrl}`;
+  async function shareInvite() {
+    const shareUrl = `${window.location.origin}/signup`;
 
     if (navigator.share) {
       try {
-        await navigator.share({ title: "Join Noctü", text: shareText, url: shareUrl });
+        await navigator.share({ title: "Join Noctü", text: "Join me on Noctü 🌙", url: shareUrl });
         return;
-      } catch (e) {
-        // user cancelled the share sheet — fall through to clipboard copy
+      } catch {
+        // share sheet closed, fall back to copying the link
       }
     }
 
@@ -491,7 +441,9 @@ useEffect(() => {
     }
   }
 
-  if (loading) {
+  if (!authLoading && !user) return <Navigate to="/signin" replace />;
+
+  if (authLoading || loading) {
     return (
       <div style={{ minHeight: "100vh", background: "#0a0010", display: "flex", alignItems: "center", justifyContent: "center" }}>
         <div style={{ color: "#BF00FF", fontSize: 16 }}>Loading...</div>
@@ -501,19 +453,16 @@ useEffect(() => {
 
   const currentSubscription = profile?.subscription ?? "free";
   const sub = SUBSCRIPTIONS[currentSubscription] ?? SUBSCRIPTIONS.free;
-  const currentTier = profile?.tier ?? "Access";
-  const TIER_ORDER = ["Access", "Silver", "Gold", "Obsidian"];
-  const nextTierName = TIER_ORDER[TIER_ORDER.indexOf(currentTier) + 1];
-  const pointsToNextTier = nextTierName
-    ? Math.max(TIER_THRESHOLDS[nextTierName] - (profile?.points ?? 0), 0)
-    : 0;
-  const currentPoints = profile?.points ?? 0;
-  const tierKeys = Object.keys(TIER_THRESHOLDS) as (keyof typeof TIER_THRESHOLDS)[];
-  const tierIndex = tierKeys.indexOf(currentTier as keyof typeof TIER_THRESHOLDS);
-  const nextTier = tierKeys[tierIndex + 1];
-  const currentThreshold = TIER_THRESHOLDS[currentTier] ?? 0;
-  const nextThreshold = nextTier ? TIER_THRESHOLDS[nextTier] : currentPoints;
-  const progress = nextTier ? (((currentPoints - currentThreshold) / Math.max(nextThreshold - currentThreshold, 1)) * 100) : 100;
+  const activeClub = clubs.find((c) => c.id === selectedClubId) ?? clubs[0];
+  const membership = activeClub ? memberships[activeClub.id] : undefined;
+  const currentPoints = membership?.points ?? 0;
+  const currentTier = membership?.tier ?? "Access";
+  const thresholds = membership?.thresholds ?? DEFAULT_THRESHOLDS;
+  const nextTier = [
+    { name: "Silver", at: thresholds.silver },
+    { name: "Gold", at: thresholds.gold },
+    { name: "Obsidian", at: thresholds.obsidian },
+  ].find((t) => t.at > currentPoints);
   const galleryPhotos = Array.isArray(profile?.galleryPhotos) ? profile!.galleryPhotos.slice(0, 3) : [];
   while (galleryPhotos.length < 3) galleryPhotos.push("");
   const profileComplete = [profile?.photoURL, profile?.username, profile?.birthday, ...galleryPhotos.filter(Boolean)].filter(Boolean).length * 20;
@@ -536,6 +485,7 @@ useEffect(() => {
               />
             </div>
 
+            {!profile?.birthday && (
             <div style={{ marginBottom: 20 }}>
               <div style={{ color: "#aaa", fontSize: 12, marginBottom: 6 }}>
                 BIRTHDAY <span style={{ color: "#555" }}>(optional — clubs may send you gifts)</span>
@@ -547,6 +497,7 @@ useEffect(() => {
                 style={{ width: "100%", background: "#1a002a", border: "1px solid #3a0055", borderRadius: 10, padding: "12px 14px", color: "#fff", fontSize: 15, boxSizing: "border-box", outline: "none" }}
               />
             </div>
+            )}
 
             <button
               onClick={saveUsername}
@@ -570,7 +521,39 @@ useEffect(() => {
               Good evening, {profile?.displayName?.split(" ")[0] || profile?.username || "there"}
             </div>
             <div style={{ color: "#888", fontSize: 14, marginBottom: 20 }}>
-              {clubs.length > 0 ? `${clubs[0].clubName ?? "Club"} · ${clubs[0].city ?? ""}` : "Find a club to start earning"}
+              {activeClub ? [activeClub.clubName ?? "Club", activeClub.city].filter(Boolean).join(" · ") : "Find a club to start earning"}
+            </div>
+
+            <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
+              {activeClub ? (
+                <>
+                  {clubs.length > 1 && (
+                    <select
+                      value={activeClub.id}
+                      onChange={(e) => setSelectedClubId(e.target.value)}
+                      style={{ width: "100%", background: "#1a002a", border: "1px solid #3a0055", borderRadius: 10, padding: "10px 12px", color: "#fff", fontSize: 14, marginBottom: 12 }}
+                    >
+                      {clubs.map((c) => (
+                        <option key={c.id} value={c.id}>{c.clubName ?? "Club"}</option>
+                      ))}
+                    </select>
+                  )}
+                  <div style={{ color: "#aaa", fontSize: 12, fontWeight: 600, letterSpacing: 1, marginBottom: 6 }}>
+                    YOUR POINTS AT {(activeClub.clubName ?? "CLUB").toUpperCase()}
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                    <div style={{ color: "#fff", fontSize: 32, fontWeight: 800 }}>{currentPoints.toLocaleString()}</div>
+                    <div style={{ color: TIER_COLORS[currentTier] ?? "#888", fontSize: 14, fontWeight: 700 }}>{currentTier}</div>
+                  </div>
+                </>
+              ) : (
+                <button
+                  onClick={() => navigate("/clubs")}
+                  style={{ width: "100%", background: "linear-gradient(135deg, #BF00FF, #ff6b9d)", border: "none", borderRadius: 10, padding: 13, color: "#fff", fontSize: 14, fontWeight: 700, cursor: "pointer" }}
+                >
+                  Join a club to start earning
+                </button>
+              )}
             </div>
 
             <div
@@ -658,29 +641,6 @@ useEffect(() => {
                 ))}
               </div>
 
-              {nextTier && (
-                <div style={{ marginTop: 14 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-                    <span style={{ color: TIER_COLORS[currentTier] ?? "#BF00FF", fontSize: 12, fontWeight: 700 }}>
-                      {currentTier}
-                    </span>
-                    <span style={{ color: "#555", fontSize: 12 }}>
-                      {Math.max(nextThreshold - currentPoints, 0)} pts to {nextTier}
-                    </span>
-                  </div>
-                  <div style={{ height: 6, background: "#0a0015", borderRadius: 3, overflow: "hidden" }}>
-                    <div
-                      style={{
-                        height: "100%",
-                        width: `${Math.max(0, Math.min(progress, 100))}%`,
-                        background: `linear-gradient(90deg, ${TIER_COLORS[currentTier] ?? "#888888"}, #BF00FF)`,
-                        borderRadius: 3,
-                      }}
-                    />
-                  </div>
-                </div>
-              )}
-
               {PAID_PLANS_ENABLED ? (
               <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 8 }}>
                 {currentSubscription !== "starter" && (
@@ -755,44 +715,27 @@ useEffect(() => {
             </div>
 
             <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
-              <div style={{ color: "#aaa", fontSize: 12, fontWeight: 600, letterSpacing: 1, marginBottom: 8 }}>REFERRAL CODE</div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 10 }}>
-                <div style={{ color: "#BF00FF", fontSize: 22, fontWeight: 800, letterSpacing: 3 }}>
-                  {profile?.referralCode || "NOCTU"}
-                </div>
-                <button
-                  onClick={copyReferral}
-                  style={{ background: "transparent", border: "1px solid #444", borderRadius: 8, padding: "8px 12px", color: "#ccc", fontSize: 12, cursor: "pointer", fontWeight: 600 }}
-                >
-                  {copied ? "Copied!" : "Copy code"}
-                </button>
-              </div>
+              <div style={{ color: "#aaa", fontSize: 12, fontWeight: 600, letterSpacing: 1, marginBottom: 10 }}>INVITE FRIENDS</div>
               <button
-                onClick={shareReferral}
+                onClick={shareInvite}
                 style={{ width: "100%", background: "#BF00FF22", border: "1px solid #BF00FF", borderRadius: 8, padding: "10px 14px", color: "#BF00FF", fontSize: 13, cursor: "pointer", fontWeight: 700 }}
               >
-                {shareCopied ? "Link copied — send it! 📤" : "Share invite link · you get +100 pts"}
+                {shareCopied ? "Link copied — send it! 📤" : "Share invite link"}
               </button>
-              <div style={{ color: "#666", fontSize: 11, marginTop: 8, textAlign: "center" }}>
-                Your friend gets +200 pts for signing up with your link.
-              </div>
             </div>
 
-            {nextTierName && (
+            {activeClub && nextTier && (
               <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
-                <div style={{ color: "#aaa", fontSize: 12, fontWeight: 600, letterSpacing: 1, marginBottom: 10 }}>NEXT REWARD</div>
+                <div style={{ color: "#aaa", fontSize: 12, fontWeight: 600, letterSpacing: 1, marginBottom: 10 }}>NEXT TIER</div>
                 <div style={{ color: "#fff", fontSize: 14, marginBottom: 8 }}>
-                  {pointsToNextTier.toLocaleString()} points to <span style={{ color: "#BF00FF", fontWeight: 700 }}>{nextTierName}</span>
+                  {(nextTier.at - currentPoints).toLocaleString()} points to <span style={{ color: "#BF00FF", fontWeight: 700 }}>{nextTier.name}</span>
                 </div>
                 <div style={{ background: "#2a0040", borderRadius: 8, height: 8, overflow: "hidden" }}>
                   <div
                     style={{
                       background: "linear-gradient(90deg, #BF00FF, #ff6b9d)",
                       height: "100%",
-                      width: `${Math.min(
-                        100,
-                        (currentPoints / (TIER_THRESHOLDS[nextTierName] || 1)) * 100
-                      )}%`,
+                      width: `${Math.min(100, (currentPoints / (nextTier.at || 1)) * 100)}%`,
                     }}
                   />
                 </div>
@@ -877,9 +820,6 @@ useEffect(() => {
                     {formatDate(ev.date, { weekday: "short", month: "short", day: "numeric" })} · {formatTime(ev.date, { hour: "2-digit", minute: "2-digit" })}
                     {ev.description ? ` · ${ev.description}` : ""}
                   </div>
-                  <button style={{ background: "#BF00FF", border: "none", borderRadius: 8, padding: "8px 20px", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
-                    RSVP
-                  </button>
                 </div>
               </div>
             ))}
@@ -941,10 +881,10 @@ useEffect(() => {
                 {profile?.displayName || profile?.username || "Member"}
               </div>
               <div style={{ color: "#888", fontSize: 14 }}>
-                {sub.label} Member{clubs.length > 0 ? ` · ${clubs[0].clubName ?? "Club"}` : ""}
+                {sub.label} Member{activeClub ? ` · ${activeClub.clubName ?? "Club"}` : ""}
               </div>
               {!profile?.photoURL && (
-                <div style={{ color: "#BF00FF", fontSize: 12, marginTop: 6 }}>Tap avatar to add profile pic · +200 pts</div>
+                <div style={{ color: "#BF00FF", fontSize: 12, marginTop: 6 }}>Tap avatar to add profile pic</div>
               )}
             </div>
 
@@ -1061,10 +1001,7 @@ useEffect(() => {
 
             <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
               {[
-                { label: "Total Points", value: currentPoints.toLocaleString() },
                 { label: "Subscription", value: sub.label },
-                { label: "Tier", value: currentTier },
-                { label: "Referral Code", value: profile?.referralCode ?? "" },
                 { label: "Member Since", value: formatDate(profile?.createdAt, { month: "long", year: "numeric" }) },
               ].map((row) => (
                 <div key={row.label} style={{ display: "flex", justifyContent: "space-between", marginBottom: 12 }}>
@@ -1101,6 +1038,9 @@ useEffect(() => {
                           {c.city ?? ""}
                           {c.city && c.state ? ", " : ""}
                           {c.state ?? ""}
+                        </div>
+                        <div style={{ color: "#aaa", fontSize: 12, marginTop: 2 }}>
+                          {(memberships[c.id]?.points ?? 0).toLocaleString()} pts · {memberships[c.id]?.tier ?? "Access"}
                         </div>
                         {clubPerk && (
                           <div style={{ color: "#BF00FF", fontSize: 12, marginTop: 4 }}>✨ {clubPerk}</div>

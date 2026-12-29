@@ -37,11 +37,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  // Paid plans are not open yet. Set PAID_PLANS_ENABLED=true in Vercel to allow checkout.
+  if (process.env.PAID_PLANS_ENABLED !== 'true') {
+    return res.status(403).json({ error: 'Paid plans are coming soon' });
+  }
+
   try {
     const raw = await readRawBody(req);
-
-    // Temporary diagnostic log — check Vercel function logs if this still 400s.
-    console.log('create-checkout-session raw body:', raw);
 
     let body: any = {};
     if (raw) {

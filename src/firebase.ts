@@ -12,9 +12,6 @@ const firebaseConfig = {
   appId: '1:186353996241:web:bba5367a6060ad45d750f0',
 }
 
-console.log('FIREBASE CONFIG:', firebaseConfig)
-
-
 const app = initializeApp(firebaseConfig)
 
 export const auth = getAuth(app)

@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore'
+import { db } from '../firebase'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../providers/AuthProvider'
 
@@ -41,25 +43,18 @@ const lbl: React.CSSProperties = { color: 'rgba(233,210,255,0.78)', fontSize: '1
   const [phone, setPhone] = useState('')
   const [birthday, setBirthday] = useState('')
   const [password, setPassword] = useState('')
-  const [referralCode, setReferralCode] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  useEffect(() => {
-  if (user) {
-    navigate("/dashboard", { replace: true })
-  }
-}, [user, navigate])
+  // Held while we save the new profile, so the redirect below doesn't run first.
+  const creating = useRef(false)
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    const ref = params.get('ref')
-    if (ref) setReferralCode(ref.toUpperCase())
-  }, [])
+    if (user && !creating.current) navigate('/dashboard', { replace: true })
+  }, [user, navigate])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    console.log("HANDLE SUBMIT CLICKED")
     setError('')
 
     if (!fullName.trim()) return setError('Please enter your full name.')
@@ -79,21 +74,33 @@ const lbl: React.CSSProperties = { color: 'rgba(233,210,255,0.78)', fontSize: '1
 
     try {
       setLoading(true)
-      console.log("ABOUT TO SIGN UP", email)
+      creating.current = true
 
-      const uid = await signUp(email, password, "member", {
-        displayName: fullName,
-        birthday,
-        phone,
-      })
+      const uid = await signUp(email, password, 'member', { displayName: fullName })
 
-      console.log("SIGN UP SUCCESS")
+      try {
+        await setDoc(doc(db, 'users', uid), {
+          displayName: fullName.trim(),
+          email,
+          phone,
+          birthday,
+          username: '',
+          photoURL: '',
+          galleryPhotos: [],
+          points: 0,
+          tier: 'Access',
+          subscription: 'free',
+          referralCode: uid.slice(0, 6).toUpperCase(),
+          createdAt: serverTimestamp(),
+        })
+      } catch (saveError) {
+        // The account exists; the dashboard creates a basic profile if this failed.
+        console.error('Profile save failed:', saveError)
+      }
 
-      // Stash phone + referral code so Dashboard can attach them when it creates the profile doc.
-      sessionStorage.setItem("noctu_signup_phone", phone)
-      if (referralCode) sessionStorage.setItem("noctu_referral_code", referralCode)
-      void uid
+      navigate('/dashboard', { replace: true })
     } catch (err: any) {
+      creating.current = false
       console.error("SIGNUP ERROR:", err)
       setError(err.message || 'Could not create account.')
     } finally {
@@ -113,7 +120,7 @@ const lbl: React.CSSProperties = { color: 'rgba(233,210,255,0.78)', fontSize: '1
         <div style={{ background: 'rgba(16,0,26,0.78)', border: '1px solid rgba(191,0,255,0.18)', borderRadius: '20px', padding: '28px 22px', backdropFilter: 'blur(12px)', boxShadow: '0 24px 80px rgba(0,0,0,0.5)' }}>
           <div style={{ background: 'rgba(191,0,255,0.12)', border: '1px solid rgba(191,0,255,0.3)', borderRadius: '10px', padding: '10px 14px', marginBottom: '20px', textAlign: 'center' }}>
             <span style={{ color: '#d946ef', fontWeight: 700, fontSize: '13px' }}>FREE TO JOIN</span>
-            <span style={{ color: 'rgba(255,255,255,0.55)', fontSize: '13px' }}> — upgrade anytime for exclusive perks</span>
+            <span style={{ color: 'rgba(255,255,255,0.55)', fontSize: '13px' }}> — no card needed</span>
           </div>
 
           {error && (
@@ -146,11 +153,6 @@ const lbl: React.CSSProperties = { color: 'rgba(233,210,255,0.78)', fontSize: '1
             <div>
               <label style={lbl}>Password</label>
               <input type="password" value={password} onChange={e => setPassword(e.target.value)} required placeholder="Min. 6 characters" style={inp} />
-            </div>
-
-            <div>
-              <label style={lbl}>Referral Code <span style={{ opacity: 0.55, textTransform: 'none' }}>(optional — get 200 pts)</span></label>
-              <input type="text" value={referralCode} onChange={e => setReferralCode(e.target.value.toUpperCase())} placeholder="e.g. AB12CD" style={inp} />
             </div>
 
             <button
