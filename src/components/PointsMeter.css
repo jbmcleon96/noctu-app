@@ -1,0 +1,18 @@
+.meter-points { color: #fff; font-size: 40px; font-weight: 800; line-height: 1.1; }
+.meter-track { background: #2a0040; border-radius: 999px; height: 18px; margin-top: 10px; overflow: hidden; }
+.meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-image: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.22) 0 10px, transparent 10px 20px);
+  background-size: 28px 28px;
+  animation: meter-move 0.9s linear infinite;
+}
+.meter-start { background-color: #9d00ff; }
+.meter-mid { background-color: #ff4fa3; }
+.meter-close { background-color: #ff9f1c; animation: meter-move 0.45s linear infinite, meter-glow 1s ease-in-out infinite alternate; }
+.meter-full { background-color: #00c878; animation: meter-move 0.9s linear infinite, meter-glow 1s ease-in-out infinite alternate; }
+.meter-message { color: #fff; font-size: 14px; font-weight: 700; margin-top: 10px; }
+.meter-ready { color: #00e08a; font-size: 13px; margin-top: 4px; }
+@keyframes meter-move { to { background-position: 28px 0; } }
+@keyframes meter-glow { from { filter: brightness(1); } to { filter: brightness(1.35); } }
+@media (prefers-reduced-motion: reduce) { .meter-fill { animation: none !important; } }

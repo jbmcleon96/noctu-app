@@ -1,3 +1,4 @@
+import PointsMeter from "../components/PointsMeter";
 import { celebrate } from "../lib/celebrate";
 import { noticeProgress } from "../lib/progress";
 import { useState, useEffect, useRef } from "react";
@@ -608,10 +609,8 @@ useEffect(() => {
                   <div style={{ color: "#aaa", fontSize: 12, fontWeight: 600, letterSpacing: 1, marginBottom: 6 }}>
                     YOUR POINTS AT {(activeClub.clubName ?? "CLUB").toUpperCase()}
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                    <div style={{ color: "#fff", fontSize: 32, fontWeight: 800 }}>{currentPoints.toLocaleString()}</div>
-                    <div style={{ color: TIER_COLORS[currentTier] ?? "#888", fontSize: 14, fontWeight: 700 }}>{currentTier}</div>
-                  </div>
+                  <div style={{ color: TIER_COLORS[currentTier] ?? "#888", fontSize: 14, fontWeight: 700 }}>{currentTier}</div>
+                  <PointsMeter key={activeClub.id} points={currentPoints} rewards={rewards} />
                 </>
               ) : (
                 <button
