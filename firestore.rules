@@ -37,6 +37,7 @@ service cloud.firestore {
         allow create: if isMe(clubId)
           || (isMe(uid)
               && request.resource.data.points <= welcomeBonus(clubId)
+              && request.resource.data.get('lifetimePoints', request.resource.data.points) == request.resource.data.points
               && request.resource.data.tier == 'Access'
               && request.resource.data.subscription == 'free');
         allow update, delete: if isMe(clubId);

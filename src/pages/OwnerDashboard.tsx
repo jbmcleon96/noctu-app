@@ -54,6 +54,7 @@ interface Member {
   birthday: string;
   phone?: string;
   joinedAt: number;
+  lifetimePoints?: number;
   lastBirthdayGiftYear?: number;
 }
 
@@ -183,7 +184,7 @@ export default function OwnerDashboard() {
 
   const birthdayMembers = members.filter((m) => isBirthdayToday(m.birthday));
 
-  const upcomingEvents = events.filter((e) => e.date >= Date.now()).slice(0, 3);
+  const upcomingEvents = events.filter((e) => e.date >= Date.now());
 
   const totalPoints = members.reduce((sum, m) => sum + (m.points ?? 0), 0);
 
@@ -243,9 +244,16 @@ export default function OwnerDashboard() {
       </div>
 
       <div style={{ padding: "0 16px" }}>
-        {activeTab === 0 && <OverviewTab clubId={clubId} club={club} members={members} topMembers={topMembers} birthdayMembers={birthdayMembers} upcomingEvents={upcomingEvents} totalPoints={totalPoints} pointSettings={pointSettings} onMemberUpdate={updateMember} />}
+        {activeTab === 0 && <OverviewTab clubId={clubId} club={club} members={members} topMembers={topMembers} birthdayMembers={birthdayMembers} upcomingEvents={upcomingEvents} onEventsChange={setEvents} totalPoints={totalPoints} pointSettings={pointSettings} onMemberUpdate={updateMember} />}
         {activeTab === 1 && <MembersTab members={members} showBirthdays={club.showBirthdays} />}
-        {activeTab === 2 && <ScannerTab clubId={clubId} clubName={club.clubName} pointSettings={pointSettings} onMemberUpdate={updateMember} />}
+        {activeTab === 2 && <ScannerTab
+          clubId={clubId}
+          clubName={club.clubName}
+          pointSettings={pointSettings}
+          onMemberUpdate={updateMember}
+          rewards={rewards}
+          onRedeemed={(id) => setRewards((prev) => prev.map((r) => (r.id === id ? { ...r, redeemed: (r.redeemed ?? 0) + 1 } : r)))}
+        />}
         {activeTab === 3 && <MessagingTab />}
         {activeTab === 4 && (
           <RewardsTab
@@ -323,6 +331,7 @@ function OverviewTab({
   topMembers,
   birthdayMembers,
   upcomingEvents,
+  onEventsChange,
   totalPoints,
   pointSettings,
   onMemberUpdate,
@@ -333,6 +342,7 @@ function OverviewTab({
   topMembers: Member[];
   birthdayMembers: Member[];
   upcomingEvents: Event[];
+  onEventsChange: React.Dispatch<React.SetStateAction<Event[]>>;
   totalPoints: number;
   pointSettings: PointSettings | null;
   onMemberUpdate: (id: string, patch: Partial<Member>) => void;
@@ -350,9 +360,11 @@ function OverviewTab({
         const data = (await tx.get(memberRef)).data() ?? {};
         if (data.lastBirthdayGiftYear === thisYear) return null;
         const points = Number(data.points ?? 0) + 200;
+        const lifetimePoints = Number(data.lifetimePoints ?? data.points ?? 0) + 200;
         const patch = {
           points,
-          tier: tierFor(points, pointSettings?.tierThresholds ?? DEFAULT_THRESHOLDS),
+          lifetimePoints,
+          tier: tierFor(lifetimePoints, pointSettings?.tierThresholds ?? DEFAULT_THRESHOLDS),
           lastBirthdayGiftYear: thisYear,
         };
         tx.update(memberRef, patch);
@@ -585,45 +597,86 @@ function OverviewTab({
         </div>
       )}
 
-      {upcomingEvents.length > 0 && (
-        <div
-          style={{
-            background: "#110018",
-            border: "1px solid #2a0040",
-            borderRadius: 14,
-            padding: 16,
-            marginBottom: 16,
-          }}
-        >
-          <div style={{ color: "#fff", fontSize: 14, fontWeight: 700, marginBottom: 12 }}>
-            Upcoming Events
-          </div>
-          {upcomingEvents.map((ev) => (
-            <div key={ev.id} style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 10 }}>
-              <div
-                style={{
-                  background: "#BF00FF22",
-                  borderRadius: 8,
-                  padding: "6px 10px",
-                  textAlign: "center",
-                  minWidth: 44,
-                }}
-              >
-                <div style={{ color: "#BF00FF", fontSize: 9, fontWeight: 700 }}>
-                  {new Date(ev.date).toLocaleString("default", { month: "short" }).toUpperCase()}
-                </div>
-                <div style={{ color: "#fff", fontSize: 18, fontWeight: 800 }}>
-                  {new Date(ev.date).getDate()}
-                </div>
-              </div>
-              <div>
-                <div style={{ color: "#fff", fontSize: 13, fontWeight: 600 }}>{ev.title}</div>
-                <div style={{ color: "#888", fontSize: 11 }}>{ev.description}</div>
-              </div>
+      <EventsCard clubId={clubId} events={upcomingEvents} onChange={onEventsChange} />
+    </div>
+  );
+}
+
+function EventsCard({
+  clubId,
+  events,
+  onChange,
+}: {
+  clubId: string;
+  events: Event[];
+  onChange: React.Dispatch<React.SetStateAction<Event[]>>;
+}) {
+  const [title, setTitle] = useState("");
+  const [when, setWhen] = useState("");
+  const [description, setDescription] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const inputStyle: React.CSSProperties = { width: "100%", background: "#1a002a", border: "1px solid #3a0055", borderRadius: 8, padding: "9px 12px", color: "#fff", fontSize: 13, boxSizing: "border-box", outline: "none", marginBottom: 10, colorScheme: "dark" };
+
+  async function addEvent() {
+    const date = new Date(when).getTime();
+    if (!title.trim() || !date || date < Date.now()) {
+      setError("Add a name and a future date and time.");
+      return;
+    }
+    setError("");
+    setSaving(true);
+    try {
+      const data = { title: title.trim(), description: description.trim(), date, coverURL: "" };
+      const created = await addDoc(collection(db, "clubs", clubId, "events"), data);
+      onChange((prev) => [...prev, { id: created.id, ...data }].sort((a, b) => a.date - b.date));
+      setTitle("");
+      setWhen("");
+      setDescription("");
+    } catch (e) {
+      console.error(e);
+      setError("Could not save the event.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function removeEvent(ev: Event) {
+    if (!window.confirm(`Remove "${ev.title}"?`)) return;
+    try {
+      await deleteDoc(doc(db, "clubs", clubId, "events", ev.id));
+      onChange((prev) => prev.filter((e) => e.id !== ev.id));
+    } catch (e) {
+      console.error(e);
+      setError("Could not remove the event.");
+    }
+  }
+
+  return (
+    <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
+      <div style={{ color: "#fff", fontSize: 14, fontWeight: 700, marginBottom: 12 }}>Upcoming Events</div>
+      {events.map((ev) => (
+        <div key={ev.id} style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 10 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ color: "#fff", fontSize: 13, fontWeight: 600 }}>{ev.title}</div>
+            <div style={{ color: "#888", fontSize: 11 }}>
+              {new Date(ev.date).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+              {ev.description ? ` · ${ev.description}` : ""}
             </div>
-          ))}
+          </div>
+          <button onClick={() => removeEvent(ev)} style={{ background: "transparent", border: "1px solid #3a0055", borderRadius: 6, padding: "4px 8px", color: "#888", fontSize: 11, cursor: "pointer" }}>
+            Remove
+          </button>
         </div>
-      )}
+      ))}
+      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Event name" style={inputStyle} />
+      <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} style={inputStyle} />
+      <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Short description (optional)" style={inputStyle} />
+      {error && <div style={{ color: "#ff6688", fontSize: 11, marginBottom: 8 }}>{error}</div>}
+      <button onClick={addEvent} disabled={saving} style={{ width: "100%", padding: 11, background: "linear-gradient(135deg, #BF00FF, #ff6b9d)", border: "none", borderRadius: 10, color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
+        {saving ? "Saving..." : "Add event"}
+      </button>
     </div>
   );
 }
@@ -761,13 +814,19 @@ function ScannerTab({
   clubName,
   pointSettings,
   onMemberUpdate,
+  rewards,
+  onRedeemed,
 }: {
   clubId: string;
   clubName: string;
   pointSettings: PointSettings | null;
   onMemberUpdate: (id: string, patch: Partial<Member>) => void;
+  rewards: Reward[];
+  onRedeemed: (rewardId: string) => void;
 }) {
-  const [mode, setMode] = useState<"door" | "bar">("door");
+  const [mode, setMode] = useState<"door" | "bar" | "redeem">("door");
+  const [redeemer, setRedeemer] = useState<{ id: string; name: string; points: number } | null>(null);
+  const [redeemNote, setRedeemNote] = useState("");
   const [scanning, setScanning] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [scanResult, setScanResult] = useState<{
@@ -796,8 +855,75 @@ function ScannerTab({
     setScanning(false);
   }
 
+  async function openRedeem(memberId: string) {
+    setProcessing(true);
+    setRedeemNote("");
+    try {
+      const data = (await getDoc(doc(db, "clubs", clubId, "members", memberId))).data();
+      if (!data) {
+        setScanResult({ success: false, name: "", pts: 0, tier: "", msg: "This person has not joined your club yet." });
+        return;
+      }
+      setRedeemer({ id: memberId, name: data.displayName || data.username || "Member", points: Number(data.points ?? 0) });
+    } catch (e) {
+      console.error(e);
+      setScanResult({ success: false, name: "", pts: 0, tier: "", msg: "Could not load this member." });
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  async function redeem(reward: Reward) {
+    if (!redeemer || busyRef.current) return;
+    if (!window.confirm(`Give ${redeemer.name} "${reward.name}" for ${reward.pts} points?`)) return;
+    busyRef.current = true;
+    setProcessing(true);
+    setRedeemNote("");
+    try {
+      const memberRef = doc(db, "clubs", clubId, "members", redeemer.id);
+      const rewardRef = doc(db, "clubs", clubId, "rewards", reward.id);
+      const patch = await runTransaction(db, async (tx) => {
+        const member = (await tx.get(memberRef)).data();
+        const current = (await tx.get(rewardRef)).data();
+        const balance = Number(member?.points ?? 0);
+        const cost = Number(current?.pts ?? 0);
+        if (!member || !current || cost <= 0 || balance < cost) return null;
+        const next = { points: balance - cost, lifetimePoints: Number(member.lifetimePoints ?? balance) };
+        tx.update(memberRef, next);
+        tx.update(rewardRef, { redeemed: Number(current.redeemed ?? 0) + 1 });
+        return next;
+      });
+
+      if (!patch) {
+        setRedeemNote("Not enough points, or this reward was removed.");
+        return;
+      }
+      setRedeemer({ ...redeemer, points: patch.points });
+      onMemberUpdate(redeemer.id, patch);
+      onRedeemed(reward.id);
+      setRedeemNote(`✅ ${reward.name} redeemed`);
+
+      const entry = {
+        type: "redemption",
+        points: -reward.pts,
+        description: `🎁 ${reward.name} at ${clubName || "the club"} · -${reward.pts} pts`,
+        clubId,
+        createdAt: serverTimestamp(),
+      };
+      await addDoc(collection(db, "users", redeemer.id, "activity"), entry);
+      await addDoc(collection(db, "clubs", clubId, "activity"), { ...entry, memberId: redeemer.id });
+    } catch (e) {
+      console.error(e);
+      setRedeemNote("Something went wrong. Check the balance before trying again.");
+    } finally {
+      busyRef.current = false;
+      setProcessing(false);
+    }
+  }
+
   function startScanner() {
     setScanResult(null);
+    setRedeemer(null);
     setScanning(true);
 
     setTimeout(() => {
@@ -822,7 +948,7 @@ function ScannerTab({
   async function awardPointsToMember(memberId: string) {
     if (busyRef.current) return;
     busyRef.current = true;
-    const mode = modeRef.current;
+    const mode = modeRef.current === "bar" ? "bar" : "door";
     setProcessing(true);
 
     try {
@@ -868,6 +994,7 @@ function ScannerTab({
       const saved = await runTransaction(db, async (tx) => {
         const existing = (await tx.get(clubMemberRef)).data();
         const newPoints = Number(existing?.points ?? 0) + pts;
+        const lifetimePoints = Number(existing?.lifetimePoints ?? existing?.points ?? 0) + pts;
         const record = {
           displayName: member.displayName ?? "",
           username: member.username ?? "",
@@ -877,7 +1004,8 @@ function ScannerTab({
           joinedAt: existing?.joinedAt ?? Date.now(),
           subscription,
           points: newPoints,
-          tier: tierFor(newPoints, thresholds),
+          lifetimePoints,
+          tier: tierFor(lifetimePoints, thresholds),
         };
         tx.set(clubMemberRef, { ...record, lastScanType: mode, lastScanAt: serverTimestamp() }, { merge: true });
         return record;
@@ -939,7 +1067,8 @@ function ScannerTab({
     }
 
     const uid = qrData.replace("noctu:member:", "");
-    await awardPointsToMember(uid);
+    if (modeRef.current === "redeem") await openRedeem(uid);
+    else await awardPointsToMember(uid);
   }
 
   async function handleManualSearch() {
@@ -975,7 +1104,9 @@ function ScannerTab({
         return;
       }
 
-      await awardPointsToMember(found.id);
+      setScanResult(null);
+      if (modeRef.current === "redeem") await openRedeem(found.id);
+      else await awardPointsToMember(found.id);
       setSearch("");
     } catch (e) {
       console.error(e);
@@ -994,10 +1125,10 @@ function ScannerTab({
   return (
     <div style={{ paddingTop: 20 }}>
       <div style={{ color: "#fff", fontSize: 22, fontWeight: 800, marginBottom: 4 }}>
-        {mode === "door" ? "Door Check-In" : "Bar Scan"}
+        {mode === "door" ? "Door Check-In" : mode === "bar" ? "Bar Scan" : "Redeem Reward"}
       </div>
       <div style={{ color: "#888", fontSize: 13, marginBottom: 20 }}>
-        Scan member QR to verify entry and award points
+        {mode === "redeem" ? "Scan or find a member to spend their points" : "Scan member QR to verify entry and award points"}
       </div>
 
       <div
@@ -1011,10 +1142,14 @@ function ScannerTab({
           marginBottom: 20,
         }}
       >
-        {(["door", "bar"] as const).map((m) => (
+        {(["door", "bar", "redeem"] as const).map((m) => (
           <button
             key={m}
-            onClick={() => setMode(m)}
+            onClick={() => {
+              setMode(m);
+              setScanResult(null);
+              setRedeemer(null);
+            }}
             style={{
               flex: 1,
               padding: "11px",
@@ -1027,7 +1162,7 @@ function ScannerTab({
               cursor: "pointer",
             }}
           >
-            {m === "door" ? "🚪 Door" : "🍹 Bar"}
+            {m === "door" ? "🚪 Door" : m === "bar" ? "🍹 Bar" : "🎁 Redeem"}
           </button>
         ))}
       </div>
@@ -1112,6 +1247,27 @@ function ScannerTab({
             ) : (
               <div style={{ color: "#ff3366", fontSize: 14 }}>{scanResult.msg}</div>
             )}
+          </div>
+        )}
+
+        {mode === "redeem" && redeemer && (
+          <div style={{ background: "#1a0020", borderRadius: 12, padding: 14, marginBottom: 16 }}>
+            <div style={{ color: "#fff", fontSize: 16, fontWeight: 700 }}>{redeemer.name}</div>
+            <div style={{ color: "#BF00FF", fontSize: 13, fontWeight: 700, marginBottom: 10 }}>{redeemer.points.toLocaleString()} pts available</div>
+            {rewards.length === 0 && <div style={{ color: "#888", fontSize: 12 }}>Create a reward in the Rewards tab first.</div>}
+            {rewards.map((r) => (
+              <div key={r.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 8 }}>
+                <div style={{ color: "#ccc", fontSize: 13 }}>{r.emoji} {r.name} · {r.pts} pts</div>
+                <button
+                  onClick={() => redeem(r)}
+                  disabled={processing || r.pts <= 0 || redeemer.points < r.pts}
+                  style={{ background: redeemer.points >= r.pts ? "#BF00FF" : "#2a0040", border: "none", borderRadius: 8, padding: "7px 14px", color: redeemer.points >= r.pts ? "#fff" : "#666", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                >
+                  Redeem
+                </button>
+              </div>
+            ))}
+            {redeemNote && <div style={{ color: "#aaa", fontSize: 12, marginTop: 6 }}>{redeemNote}</div>}
           </div>
         )}
 
@@ -1240,7 +1396,7 @@ function RewardsTab({
   }
 
   async function publishReward() {
-    if (!form.name.trim()) return;
+    if (!form.name.trim() || !(form.pts > 0)) return;
     setSaving(true);
 
     try {
@@ -1276,7 +1432,7 @@ function RewardsTab({
     <div style={{ paddingTop: 20 }}>
       <div style={{ color: "#fff", fontSize: 22, fontWeight: 800, marginBottom: 6 }}>Rewards</div>
       <div style={{ color: "#888", fontSize: 13, marginBottom: 16 }}>
-        Members can't see or redeem rewards in the app yet. That is coming soon.
+        Members see these in their app. To give one out, open Scanner and choose Redeem.
       </div>
 
       {rewards.length > 0 && (

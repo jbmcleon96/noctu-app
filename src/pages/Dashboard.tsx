@@ -12,6 +12,7 @@ import {
   query,
   orderBy,
   limit,
+  where,
   serverTimestamp,
 } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
@@ -63,8 +64,18 @@ interface Club {
   primaryColor?: string;
 }
 
+interface Reward {
+  id: string;
+  emoji?: string;
+  name?: string;
+  desc?: string;
+  pts: number;
+}
+
 interface Membership {
   points: number;
+  lifetimePoints: number;
+  rewards: Reward[];
   tier: string;
   thresholds: TierThresholds;
 }
@@ -149,6 +160,7 @@ const ACTIVITY_META: Record<string, { icon: string; label: string }> = {
   door_scan: { icon: "🚪", label: "Door check-in" },
   bar_scan: { icon: "🍹", label: "Bar scan" },
   referral_sent: { icon: "🎉", label: "Referral bonus" },
+  redemption: { icon: "🎁", label: "Reward redeemed" },
   referral_welcome: { icon: "🌙", label: "Welcome bonus" },
   welcome_bonus: { icon: "🌙", label: "Welcome bonus" },
   profile_pic: { icon: "📸", label: "Profile pic" },
@@ -313,14 +325,19 @@ useEffect(() => {
             // Each club keeps its own points balance on the member record.
             const settingsSnap = await getDoc(doc(db, "clubs", cd.id, "settings", "points"));
             const member = memberSnap.data();
+            const rewardSnap = await getDocs(collection(db, "clubs", cd.id, "rewards"));
             balances[cd.id] = {
               points: Number(member.points ?? 0),
+              lifetimePoints: Number(member.lifetimePoints ?? member.points ?? 0),
+              rewards: rewardSnap.docs
+                .map((r) => ({ id: r.id, ...(r.data() as Omit<Reward, "id">) }))
+                .sort((a, b) => a.pts - b.pts),
               tier: member.tier || "Access",
               thresholds: { ...DEFAULT_THRESHOLDS, ...(settingsSnap.data()?.tierThresholds ?? {}) },
             };
 
             const evSnap = await getDocs(
-              query(collection(db, "clubs", cd.id, "events"), orderBy("date", "asc"), limit(5))
+              query(collection(db, "clubs", cd.id, "events"), where("date", ">=", Date.now()), orderBy("date", "asc"), limit(5))
             );
 
             evSnap.docs.forEach((ev, i) => {
@@ -457,12 +474,14 @@ useEffect(() => {
   const membership = activeClub ? memberships[activeClub.id] : undefined;
   const currentPoints = membership?.points ?? 0;
   const currentTier = membership?.tier ?? "Access";
+  const lifetimePoints = membership?.lifetimePoints ?? 0;
+  const rewards = membership?.rewards ?? [];
   const thresholds = membership?.thresholds ?? DEFAULT_THRESHOLDS;
   const nextTier = [
     { name: "Silver", at: thresholds.silver },
     { name: "Gold", at: thresholds.gold },
     { name: "Obsidian", at: thresholds.obsidian },
-  ].find((t) => t.at > currentPoints);
+  ].find((t) => t.at > lifetimePoints);
   const galleryPhotos = Array.isArray(profile?.galleryPhotos) ? profile!.galleryPhotos.slice(0, 3) : [];
   while (galleryPhotos.length < 3) galleryPhotos.push("");
   const profileComplete = [profile?.photoURL, profile?.username, profile?.birthday, ...galleryPhotos.filter(Boolean)].filter(Boolean).length * 20;
@@ -724,18 +743,39 @@ useEffect(() => {
               </button>
             </div>
 
+            {activeClub && rewards.length > 0 && (
+              <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
+                <div style={{ color: "#aaa", fontSize: 12, fontWeight: 600, letterSpacing: 1, marginBottom: 12 }}>REWARDS</div>
+                {rewards.map((r) => (
+                  <div key={r.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, marginBottom: 10 }}>
+                    <div>
+                      <div style={{ color: "#fff", fontSize: 14, fontWeight: 600 }}>{r.emoji} {r.name}</div>
+                      {r.desc && <div style={{ color: "#888", fontSize: 12 }}>{r.desc}</div>}
+                    </div>
+                    <div style={{ textAlign: "right", flexShrink: 0 }}>
+                      <div style={{ color: "#BF00FF", fontSize: 13, fontWeight: 700 }}>{r.pts.toLocaleString()} pts</div>
+                      <div style={{ color: currentPoints >= r.pts ? "#00ff88" : "#666", fontSize: 11 }}>
+                        {currentPoints >= r.pts ? "Ready to redeem" : `${(r.pts - currentPoints).toLocaleString()} to go`}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                <div style={{ color: "#666", fontSize: 11 }}>Show your QR code to staff to redeem.</div>
+              </div>
+            )}
+
             {activeClub && nextTier && (
               <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
                 <div style={{ color: "#aaa", fontSize: 12, fontWeight: 600, letterSpacing: 1, marginBottom: 10 }}>NEXT TIER</div>
                 <div style={{ color: "#fff", fontSize: 14, marginBottom: 8 }}>
-                  {(nextTier.at - currentPoints).toLocaleString()} points to <span style={{ color: "#BF00FF", fontWeight: 700 }}>{nextTier.name}</span>
+                  Earn {(nextTier.at - lifetimePoints).toLocaleString()} more points to reach <span style={{ color: "#BF00FF", fontWeight: 700 }}>{nextTier.name}</span>
                 </div>
                 <div style={{ background: "#2a0040", borderRadius: 8, height: 8, overflow: "hidden" }}>
                   <div
                     style={{
                       background: "linear-gradient(90deg, #BF00FF, #ff6b9d)",
                       height: "100%",
-                      width: `${Math.min(100, (currentPoints / (nextTier.at || 1)) * 100)}%`,
+                      width: `${Math.min(100, (lifetimePoints / (nextTier.at || 1)) * 100)}%`,
                     }}
                   />
                 </div>
@@ -773,7 +813,7 @@ useEffect(() => {
                       </div>
                     </div>
                     <div style={{ color: "#BF00FF", fontSize: 13, fontWeight: 700, flexShrink: 0 }}>
-                      {a.points ? `+${a.points}` : "•"}
+                      {a.points ? (a.points > 0 ? `+${a.points}` : a.points) : "•"}
                     </div>
                   </div>
                 );
