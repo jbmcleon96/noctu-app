@@ -95,6 +95,9 @@ export default function SignInPage() {
           <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: '13px', textAlign: 'center', marginTop: '10px' }}>
             Are you a club owner?{' '}<Link to="/owner-signin" style={{ color: 'rgba(191,0,255,0.7)', textDecoration: 'none', fontWeight: 600 }}>Sign in here</Link>
           </p>
+          <p style={{ fontSize: '14px', textAlign: 'center', marginTop: '10px' }}>
+            <Link to="/how-it-works" style={{ color: '#d946ef', textDecoration: 'none', fontWeight: 600 }}>How it works</Link>
+          </p>
         </div>
       </div>
     </div>

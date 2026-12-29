@@ -62,6 +62,7 @@ export default function OwnerSignInPage() {
         <div style={{textAlign:'center',display:'flex',flexDirection:'column',gap:10,color:'rgba(246,238,255,0.45)',fontSize:13}}>
           <div>No account? <Link to="/owner-signup" style={{color:'#BF00FF',textDecoration:'none',fontWeight:700}}>Create club account</Link></div>
           <div>Member? <Link to="/signin" style={{color:'#BF00FF',textDecoration:'none',fontWeight:700}}>Member sign in</Link></div>
+          <div><Link to="/how-it-works?for=owner" style={{color:'#BF00FF',textDecoration:'none',fontWeight:700}}>How it works</Link></div>
         </div>
       </div>
     </div>

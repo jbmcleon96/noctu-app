@@ -1,3 +1,4 @@
+import HowItWorksPage from './pages/HowItWorksPage'
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
@@ -38,6 +39,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           <Route path="/owner-qr-scanner" element={<Navigate to="/owner-dashboard" replace />} />
           <Route path="/checkout-success" element={<Navigate to="/dashboard" replace />} />
           <Route path="/checkout-cancelled" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/how-it-works" element={<HowItWorksPage />} />
           <Route path="/privacy" element={<PrivacyPolicyPage />} />
           <Route path="/terms" element={<TermsOfServicePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

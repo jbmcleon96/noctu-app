@@ -1,3 +1,4 @@
+import { celebrate } from "../lib/celebrate";
 import React, { useState, useEffect, useRef } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../providers/AuthProvider";
@@ -167,6 +168,12 @@ export default function OwnerDashboard() {
     load();
   }, [user, clubId]);
 
+  useEffect(() => {
+    if (!club || sessionStorage.getItem("noctu:welcome") !== "owner") return;
+    sessionStorage.removeItem("noctu:welcome");
+    celebrate(`${club.clubName || "Your club"} is live 🎉`, "Add your first reward and event next");
+  }, [club]);
+
   
 
   if (!authLoading && !user) return <Navigate to="/owner-signin" replace />;
@@ -220,6 +227,13 @@ export default function OwnerDashboard() {
           <img src="/assets/noctu-logo-transparent.png" alt="NOCTU" style={{ height: 56, width: "auto" }} />
         </div>
 
+        <div style={{ display: "flex", gap: 8 }}>
+        <button
+          onClick={() => navigate("/how-it-works?for=owner")}
+          style={{ padding: "8px 14px", background: "transparent", border: "1px solid #3a0055", borderRadius: 10, color: "#ddd", fontSize: 13, cursor: "pointer" }}
+        >
+          How it works
+        </button>
         <button
   onClick={async () => {
     try {
@@ -241,6 +255,7 @@ export default function OwnerDashboard() {
 >
   Sign Out
 </button>
+        </div>
       </div>
 
       <div style={{ padding: "0 16px" }}>
@@ -409,6 +424,20 @@ function OverviewTab({
           <div style={{ color: "#888", fontSize: 13 }}>
             {[[club.city, club.state].filter(Boolean).join(", "), "Founding club"].filter(Boolean).join(" · ")}
           </div>
+          <button
+            onClick={async () => {
+              const link = `${window.location.origin}/clubs/${clubId}`;
+              try {
+                await navigator.clipboard.writeText(link);
+                celebrate("Club link copied", "Send it to your guests", "small");
+              } catch {
+                window.prompt("Copy your club link:", link);
+              }
+            }}
+            style={{ marginTop: 10, padding: "8px 14px", background: "#BF00FF22", border: "1px solid #BF00FF", borderRadius: 10, color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}
+          >
+            Copy club link
+          </button>
         </div>
 
         <div
@@ -902,6 +931,7 @@ function ScannerTab({
       onMemberUpdate(redeemer.id, patch);
       onRedeemed(reward.id);
       setRedeemNote(`✅ ${reward.name} redeemed`);
+      celebrate("Redeemed 🥂", `${reward.name} for ${redeemer.name}`, "small");
 
       const entry = {
         type: "redemption",
@@ -1039,6 +1069,7 @@ function ScannerTab({
         tier: newTier,
         msg: `+${pts} pts awarded!`,
       });
+      celebrate(`+${pts} points`, member.displayName || member.username || "Member", "small");
     } catch (e) {
       console.error(e);
       setScanResult({

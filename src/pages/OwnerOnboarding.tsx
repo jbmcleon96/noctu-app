@@ -106,6 +106,7 @@ export default function OwnerOnboarding() {
         tierMultipliers: { free: 1, vip: 2, elite: 3 },
       });
 
+      sessionStorage.setItem("noctu:welcome", "owner");
       navigate("/owner-dashboard");
     } catch (err: unknown) {
       if (err instanceof Error) setError(err.message);

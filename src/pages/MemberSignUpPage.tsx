@@ -98,6 +98,7 @@ const lbl: React.CSSProperties = { color: 'rgba(233,210,255,0.78)', fontSize: '1
         console.error('Profile save failed:', saveError)
       }
 
+      sessionStorage.setItem('noctu:welcome', 'member')
       navigate('/dashboard', { replace: true })
     } catch (err: any) {
       creating.current = false

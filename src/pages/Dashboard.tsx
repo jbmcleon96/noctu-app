@@ -1,3 +1,5 @@
+import { celebrate } from "../lib/celebrate";
+import { noticeProgress } from "../lib/progress";
 import { useState, useEffect, useRef } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../providers/AuthProvider";
@@ -13,8 +15,7 @@ import {
   orderBy,
   limit,
   where,
-  serverTimestamp,
-} from "firebase/firestore";
+  serverTimestamp, onSnapshot } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { QRCodeSVG } from "qrcode.react";
 import { DEFAULT_THRESHOLDS, type TierThresholds } from "../lib/loyalty";
@@ -376,6 +377,45 @@ useEffect(() => {
 
     load();
   }, [user, uid]);
+
+  // Keep balances live, so the screen reacts the moment staff scan or redeem.
+  useEffect(() => {
+    if (loading || !uid) return;
+
+    if (sessionStorage.getItem("noctu:welcome") === "member" && clubs.length === 0) {
+      sessionStorage.removeItem("noctu:welcome");
+      celebrate("Welcome to Noctü 🎉", "Join a club to start earning points");
+    }
+
+    const stops = clubs.map((club) =>
+      onSnapshot(doc(db, "clubs", club.id, "members", uid), (snap) => {
+        const member = snap.data();
+        if (!member) return;
+        const points = Number(member.points ?? 0);
+        const tier = member.tier || "Access";
+        setMemberships((all) => ({
+          ...all,
+          [club.id]: { ...all[club.id], points, tier, lifetimePoints: Number(member.lifetimePoints ?? points) },
+        }));
+        noticeProgress(uid, club.id, club.clubName ?? "your club", {
+          points,
+          tier,
+          joinedAt: Number(member.joinedAt ?? 0),
+          rewards: memberships[club.id]?.rewards ?? [],
+        });
+      })
+    );
+
+    stops.push(
+      onSnapshot(query(collection(db, "users", uid, "activity"), orderBy("createdAt", "desc"), limit(10)), (snap) => {
+        setActivity(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Activity, "id">) })));
+      })
+    );
+
+    return () => stops.forEach((stop) => stop());
+    // Rewards are read once when the dashboard loads; re-subscribing on every balance change is not needed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, uid, clubs]);
 
   async function saveUsername() {
     if (!usernameInput.trim() || !uid) return;
@@ -1099,6 +1139,13 @@ useEffect(() => {
                 })}
               </div>
             )}
+
+            <button
+              onClick={() => navigate("/how-it-works")}
+              style={{ width: "100%", padding: "14px", background: "transparent", border: "1px solid #3a0055", borderRadius: 12, color: "#ddd", fontSize: 15, cursor: "pointer", marginBottom: 8 }}
+            >
+              How it works
+            </button>
 
             <button
   onClick={async () => {
