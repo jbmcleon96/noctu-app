@@ -87,6 +87,9 @@ const TIER_THRESHOLDS: Record<string, number> = {
   Obsidian: 5000,
 };
 
+// Turn on once clubs can be paid their share of subscriptions.
+const PAID_PLANS_ENABLED = false;
+
 const SUBSCRIPTIONS: Record<string, { label: string; color: string; multiplier: number; price: string }> = {
   free: { label: "Free", color: "#888", multiplier: 1, price: "" },
   starter: { label: "Starter", color: "#ff6b6b", multiplier: 1.25, price: "$9.99/mo" },
@@ -632,7 +635,7 @@ useEffect(() => {
                     </div>
                     {s.price && (
                       <div style={{ color: currentSubscription === key ? "#ffffff99" : "#555", fontSize: 10, marginTop: 2 }}>
-                        {s.price}
+                        {PAID_PLANS_ENABLED ? s.price : "Coming soon"}
                       </div>
                     )}
                   </div>
@@ -678,6 +681,7 @@ useEffect(() => {
                 </div>
               )}
 
+              {PAID_PLANS_ENABLED ? (
               <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 8 }}>
                 {currentSubscription !== "starter" && (
                   <button
@@ -743,6 +747,11 @@ useEffect(() => {
   </button>
 )}
               </div>
+              ) : (
+                <div style={{ marginTop: 16, color: "#888", fontSize: 12, textAlign: "center" }}>
+                  Paid plans are coming soon.
+                </div>
+              )}
             </div>
 
             <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>

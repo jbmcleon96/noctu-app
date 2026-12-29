@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { doc, getDoc, setDoc } from "firebase/firestore";
+import { doc, getDoc, collection, increment, serverTimestamp, writeBatch } from "firebase/firestore";
 import { db, auth } from "../firebase";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import "../styles/noctu-theme.css";
@@ -81,33 +81,73 @@ export default function ClubDetailPage() {
     }
     setJoining(true);
     try {
-      let displayName = user.displayName || "";
-      let username = "";
-      let photoURL = user.photoURL || "";
+      const userRef = doc(db, "users", user.uid);
+      const memberRef = doc(db, "clubs", clubId, "members", user.uid);
 
-      try {
-        const userSnap = await getDoc(doc(db, "users", user.uid));
-        if (userSnap.exists()) {
-          const ud = userSnap.data() as { displayName?: string; username?: string; photoURL?: string };
-          displayName = ud.displayName || displayName;
-          username = ud.username || username;
-          photoURL = ud.photoURL || photoURL;
-        }
-      } catch (err) {
-        console.error("Failed to load user profile:", err);
+      // Never pay the welcome bonus twice.
+      if ((await getDoc(memberRef)).exists()) {
+        setIsMember(true);
+        navigate("/dashboard");
+        return;
       }
 
-      await setDoc(doc(db, "clubs", clubId, "members", user.uid), {
+      let welcomeBonus = 100;
+      try {
+        const psSnap = await getDoc(doc(db, "clubs", clubId, "settings", "points"));
+        if (psSnap.exists()) welcomeBonus = Number(psSnap.data().welcomeBonus ?? 100);
+      } catch (err) {
+        console.error("Failed to load point settings:", err);
+      }
+
+      const userSnap = await getDoc(userRef);
+      const ud = (userSnap.data() ?? {}) as {
+        displayName?: string; username?: string; photoURL?: string;
+        birthday?: string; points?: number; tier?: string; subscription?: string;
+      };
+      const points = Number(ud.points ?? 0) + welcomeBonus;
+      const tier = ud.tier || "Access";
+      const clubName = club?.clubName || "the club";
+
+      const batch = writeBatch(db);
+      if (userSnap.exists()) {
+        batch.update(userRef, { points: increment(welcomeBonus) });
+      } else {
+        batch.set(userRef, {
+          displayName: user.displayName || "",
+          username: "",
+          photoURL: user.photoURL || "",
+          galleryPhotos: [],
+          points,
+          tier,
+          subscription: "free",
+          referralCode: user.uid.slice(0, 6).toUpperCase(),
+          phone: "",
+          birthday: "",
+          createdAt: serverTimestamp(),
+        });
+      }
+      batch.set(memberRef, {
         id: user.uid,
-        displayName: displayName || user.email || "Member",
-        username: username || "",
-        photoURL: photoURL || "",
-        points: 100,
-        tier: "Free",
-        subscription: "free",
-        birthday: "",
+        displayName: ud.displayName || user.displayName || user.email || "Member",
+        username: ud.username || "",
+        photoURL: ud.photoURL || user.photoURL || "",
+        points,
+        tier,
+        subscription: ud.subscription || "free",
+        birthday: ud.birthday || "",
         joinedAt: Date.now(),
       });
+      if (welcomeBonus > 0) {
+        batch.set(doc(collection(db, "users", user.uid, "activity")), {
+          type: "welcome_bonus",
+          points: welcomeBonus,
+          description: `🎉 Welcome to ${clubName} · +${welcomeBonus} pts`,
+          clubId,
+          clubName,
+          createdAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
 
       setIsMember(true);
       setJustJoined(true);

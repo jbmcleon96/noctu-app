@@ -207,6 +207,7 @@ export default function OwnerDashboard() {
   const noctuFee = 0; // founding clubs are free for life
   const clubShare = totalMRR - noctuFee;
   const totalPoints = members.reduce((sum, m) => sum + (m.points ?? 0), 0);
+  const totalRedemptions = rewards.reduce((sum, r) => sum + (r.redeemed ?? 0), 0);
 
   return (
     <div
@@ -260,7 +261,7 @@ export default function OwnerDashboard() {
       </div>
 
       <div style={{ padding: "0 16px" }}>
-        {activeTab === 0 && <OverviewTab clubId={clubId} club={club} members={members} topMembers={topMembers} birthdayMembers={birthdayMembers} upcomingEvents={upcomingEvents} totalMRR={totalMRR} clubShare={clubShare} noctuFee={noctuFee} starterRev={starterRev} vipRev={vipRev} eliteRev={eliteRev} totalPoints={totalPoints} blasts={blasts} onGoMessaging={() => setActiveTab(3)} />}
+        {activeTab === 0 && <OverviewTab clubId={clubId} club={club} members={members} topMembers={topMembers} birthdayMembers={birthdayMembers} upcomingEvents={upcomingEvents} totalMRR={totalMRR} clubShare={clubShare} noctuFee={noctuFee} starterRev={starterRev} vipRev={vipRev} eliteRev={eliteRev} totalPoints={totalPoints} totalRedemptions={totalRedemptions} blasts={blasts} onGoMessaging={() => setActiveTab(3)} />}
 
 {activeTab === 1 && <MembersTab clubId={clubId} members={members} showBirthdays={club.showBirthdays} />}
 {activeTab === 2 && <ScannerTab clubId={clubId} clubName={club.clubName} pointSettings={pointSettings} />}
@@ -344,6 +345,7 @@ function OverviewTab({
   vipRev,
   eliteRev,
   totalPoints,
+  totalRedemptions,
   blasts,
   onGoMessaging,
 }: {
@@ -360,6 +362,7 @@ function OverviewTab({
   vipRev: number;
   eliteRev: number;
   totalPoints: number;
+  totalRedemptions: number;
   blasts: Blast[];
   onGoMessaging: () => void;
 }) {
@@ -470,8 +473,8 @@ function OverviewTab({
         />
         <StatCard
           label="REDEMPTIONS"
-          value={`${Math.floor(members.length * 0.14)}`}
-          sub="+this week"
+          value={totalRedemptions.toLocaleString()}
+          sub="rewards redeemed"
           subColor="#00ff88"
           icon="🎁"
         />

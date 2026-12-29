@@ -9,6 +9,9 @@ interface Tier {
   features: string[];
 }
 
+// Turn on once clubs can be paid their share of subscriptions.
+const PAID_PLANS_ENABLED = false;
+
 const tiers: Tier[] = [
   {
     name: 'Starter',
@@ -69,7 +72,7 @@ export default function MemberTiersPage() {
       <div className="noctu-shell">
         <NoctuHeader
           eyebrow="Choose your level"
-          subtitle="Start free. Upgrade when you're ready."
+          subtitle={PAID_PLANS_ENABLED ? "Start free. Upgrade when you're ready." : "Start free. Paid plans are coming soon."}
           size="md"
         />
 
@@ -86,7 +89,7 @@ export default function MemberTiersPage() {
                 {tier.name}
               </h2>
               <p className="noctu-badge" style={{ marginBottom: '14px' }}>
-                {tier.price}
+                {PAID_PLANS_ENABLED ? tier.price : 'Coming soon'}
               </p>
               <ul style={{ listStyle: 'none', padding: 0, marginBottom: '18px' }}>
                 {tier.features.map((feature) => (
@@ -97,10 +100,11 @@ export default function MemberTiersPage() {
               </ul>
               <button
                 className="noctu-primary-btn"
-                disabled={loadingTier === tier.name}
+                disabled={!PAID_PLANS_ENABLED || loadingTier === tier.name}
+                style={PAID_PLANS_ENABLED ? undefined : { opacity: 0.45, cursor: 'default' }}
                 onClick={() => handleSubscribe(tier.priceId, tier.name)}
               >
-                {loadingTier === tier.name ? 'Redirecting…' : `Subscribe to ${tier.name}`}
+                {!PAID_PLANS_ENABLED ? 'Coming soon' : loadingTier === tier.name ? 'Redirecting…' : `Subscribe to ${tier.name}`}
               </button>
             </div>
           ))}
