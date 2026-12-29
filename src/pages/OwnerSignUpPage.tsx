@@ -23,9 +23,10 @@ export default function OwnerSignUpPage() {
   setLoading(true)
 
   try {
+    sessionStorage.setItem('noctuClubName', clubName.trim())
     await signUp(email, password, 'owner')
     setMessage('Account created. Your club is now on the free early access plan.')
-    navigate('/owner-dashboard')
+    navigate('/owner-onboarding')
   } catch (error: any) {
     setMessage(error?.message || 'Could not create account.')
   } finally {

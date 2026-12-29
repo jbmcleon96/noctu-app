@@ -76,7 +76,7 @@ export default function ClubDetailPage() {
 
   async function handleJoin() {
     if (!clubId || !user) {
-      navigate("/login");
+      navigate("/signin");
       return;
     }
     setJoining(true);
@@ -174,7 +174,7 @@ export default function ClubDetailPage() {
           </div>
         )}
 
-        <div className="noctu-card">
+        <div className="noctu-card" style={club.primaryColor ? { borderColor: club.primaryColor } : undefined}>
           <img
             src={club.coverURL || club.logoURL || "/assets/noctu-logo-transparent.png"}
             alt={club.clubName || "Club"}
@@ -204,7 +204,7 @@ export default function ClubDetailPage() {
             ) : (
               <button
                 className="noctu-primary-btn"
-                style={{ width: "100%" }}
+                style={{ width: "100%", ...(club.primaryColor ? { background: club.primaryColor, boxShadow: `0 0 24px ${club.primaryColor}66` } : {}) }}
                 onClick={handleJoin}
                 disabled={joining}
               >
@@ -213,14 +213,14 @@ export default function ClubDetailPage() {
             )}
           </div>
 
-          <div className="noctu-divider" />
+          <div className="noctu-divider" style={club.primaryColor ? { background: club.primaryColor } : undefined} />
 
           <div className="noctu-card-title">About</div>
           <p className="noctu-subtext">{club.bio || "This club hasn't added a bio yet."}</p>
 
           {(club.perks?.starter || club.perks?.vip || club.perks?.elite) && (
             <>
-              <div className="noctu-divider" />
+              <div className="noctu-divider" style={club.primaryColor ? { background: club.primaryColor } : undefined} />
               <div className="noctu-card-title">What you unlock</div>
               {club.perks?.starter && (
                 <div style={{ marginBottom: 10 }}>

@@ -15,7 +15,7 @@ export default function OwnerOnboarding() {
   const [error, setError] = useState("");
 
   // Step 1 — Club Info
-  const [clubName, setClubName] = useState("");
+  const [clubName, setClubName] = useState(() => sessionStorage.getItem("noctuClubName") ?? "");
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState("");
   const [logoFile, setLogoFile] = useState<File | null>(null);

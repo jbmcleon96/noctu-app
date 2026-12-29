@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../providers/AuthProvider";
 import { db } from "../firebase";
 
@@ -118,13 +118,8 @@ const NAV_TABS = ["Overview", "Members", "Scanner", "Messaging", "Rewards", "Set
 const NAV_ICONS = ["📊", "👥", "📷", "💬", "🎁", "⚙️"];
 
 export default function OwnerDashboard() {
-  const { user, logout } = useAuth();
+  const { user, loading: authLoading, logout } = useAuth();
   const navigate = useNavigate();
-
-  if (!user) {
-    navigate("/signup");   // kick out to sign-up if not logged in
-    return null;
-  }
 
   const [activeTab, setActiveTab] = useState(0);
   const [club, setClub] = useState<ClubProfile | null>(null);
@@ -133,6 +128,7 @@ export default function OwnerDashboard() {
   const [pointSettings, setPointSettings] = useState<PointSettings | null>(null);
   const [rewards, setRewards] = useState<Reward[]>([]);
   const [blasts, setBlasts] = useState<Blast[]>([]);
+  const [clubStatus, setClubStatus] = useState<"loading" | "found" | "missing" | "error">("loading");
 
 
   const clubId = user?.uid ?? "";
@@ -142,7 +138,12 @@ export default function OwnerDashboard() {
     async function load() {
       try {
         const clubSnap = await getDoc(doc(db, "clubs", clubId));
-        if (clubSnap.exists()) setClub(clubSnap.data() as ClubProfile);
+        if (!clubSnap.exists()) {
+          setClubStatus("missing");
+          return;
+        }
+        setClub(clubSnap.data() as ClubProfile);
+        setClubStatus("found");
 
         const membersSnap = await getDocs(collection(db, "clubs", clubId, "members"));
         setMembers(membersSnap.docs.map((d) => ({ id: d.id, ...d.data() } as Member)));
@@ -168,8 +169,7 @@ export default function OwnerDashboard() {
         setBlasts(blastsSnap.docs.map((d) => ({ id: d.id, ...d.data() } as Blast)));
       } catch (e) {
         console.error(e);
-      } finally {
-      
+        setClubStatus((s) => (s === "loading" ? "error" : s));
       }
     }
 
@@ -178,39 +178,16 @@ export default function OwnerDashboard() {
 
   
 
+  if (!authLoading && !user) return <Navigate to="/owner-signin" replace />;
+  if (clubStatus === "missing") return <Navigate to="/owner-onboarding" replace />;
+
   if (!club) {
     return (
-      <div
-        style={{
-          minHeight: "100vh",
-          background: "#0a0010",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <div style={{ textAlign: "center" }}>
-          <div style={{ color: "#fff", marginBottom: 16 }}>Club profile not found.</div>
-          <button
-            onClick={() => navigate("/owner-onboarding")}
-            style={{
-              background: "#BF00FF",
-              border: "none",
-              borderRadius: 10,
-              padding: "12px 24px",
-              color: "#fff",
-              cursor: "pointer",
-            }}
-          >
-            Complete Onboarding
-          </button>
-        </div>
+      <div style={{ minHeight: "100vh", background: "#0a0010", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }}>
+        {clubStatus === "error" ? "Couldn't load your club. Please refresh." : "Loading your club…"}
       </div>
     );
   }
-
-  
-    
 
   const topMembers = [...members].sort((a, b) => b.points - a.points).slice(0, 5);
 
@@ -227,7 +204,7 @@ export default function OwnerDashboard() {
   const vipRev = members.filter((m) => m.subscription === "vip").length * 19.99;
   const eliteRev = members.filter((m) => m.subscription === "elite").length * 49.99;
   const totalMRR = starterRev + vipRev + eliteRev;
-  const noctuFee = members.length * 3 + totalMRR * 0.05;
+  const noctuFee = 0; // founding clubs are free for life
   const clubShare = totalMRR - noctuFee;
   const totalPoints = members.reduce((sum, m) => sum + (m.points ?? 0), 0);
 
@@ -261,7 +238,7 @@ export default function OwnerDashboard() {
     try {
       await logout();
       console.log("SIGNED OUT");
-      navigate("/signup"); // send to sign-up page
+      navigate("/owner-signin");
     } catch (error) {
       console.error("SIGN OUT ERROR:", error);
     }
@@ -429,7 +406,7 @@ function OverviewTab({
         <div>
           <div style={{ color: "#fff", fontSize: 24, fontWeight: 800 }}>{club.clubName}</div>
           <div style={{ color: "#888", fontSize: 13 }}>
-            {club.city}, {club.state} · {club.subscription === "pro" ? "Growth plan" : "Basic plan"}
+            {[[club.city, club.state].filter(Boolean).join(", "), club.subscription === "pro" ? "Growth plan" : "Basic plan"].filter(Boolean).join(" · ")}
           </div>
         </div>
 
@@ -477,7 +454,7 @@ function OverviewTab({
         <StatCard
           label="NOCTU FEE"
           value={`$${noctuFee.toLocaleString(undefined, { maximumFractionDigits: 2 })}`}
-          sub="$3/member + 5% of revenue"
+          sub="Free for founding clubs"
           subColor="#BF00FF"
           icon="🔗"
         />
@@ -715,7 +692,6 @@ function OverviewTab({
           <div style={{ color: "#fff", fontSize: 14, fontWeight: 700, marginBottom: 14 }}>Messaging Stats</div>
           {[
             { label: "Messages sent (this month)", value: blasts.length.toString(), color: "#fff" },
-            { label: "Avg open rate", value: "83%", color: "#00ff88" },
             { label: "Birthdays today", value: `${birthdayMembers.length}`, color: "#fff" },
             { label: "Total members reached", value: members.length.toString(), color: "#fff" },
           ].map((s) => (
