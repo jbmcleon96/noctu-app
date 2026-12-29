@@ -230,14 +230,7 @@ export default function OwnerDashboard() {
           <img src="/assets/noctu-logo-transparent.png" alt="NOCTU" style={{ height: 56, width: "auto" }} />
         </div>
 
-        <div style={{ display: "flex", gap: 8 }}>
-        <button
-          onClick={() => navigate("/how-it-works?for=owner")}
-          style={{ padding: "8px 14px", background: "transparent", border: "1px solid #3a0055", borderRadius: 10, color: "#ddd", fontSize: 13, cursor: "pointer" }}
-        >
-          How it works
-        </button>
-        <button
+                <button
   onClick={async () => {
     try {
       await logout();
@@ -258,13 +251,12 @@ export default function OwnerDashboard() {
 >
   Sign Out
 </button>
-        </div>
       </div>
 
-      <Tour storageKey={`noctu:tour:${clubId}`} steps={OWNER_TOUR} ready replay={tourReplay} />
+      <Tour storageKey={`noctu:tour:${clubId}`} steps={OWNER_TOUR} ready={activeTab === 0} replay={tourReplay} />
 
       <div style={{ padding: "0 16px" }}>
-        {activeTab === 0 && <OverviewTab onShowTour={() => setTourReplay((n) => n + 1)} clubId={clubId} club={club} members={members} topMembers={topMembers} birthdayMembers={birthdayMembers} upcomingEvents={upcomingEvents} onEventsChange={setEvents} totalPoints={totalPoints} pointSettings={pointSettings} onMemberUpdate={updateMember} />}
+        {activeTab === 0 && <OverviewTab clubId={clubId} club={club} members={members} topMembers={topMembers} birthdayMembers={birthdayMembers} upcomingEvents={upcomingEvents} onEventsChange={setEvents} totalPoints={totalPoints} pointSettings={pointSettings} onMemberUpdate={updateMember} />}
         {activeTab === 1 && <MembersTab members={members} showBirthdays={club.showBirthdays} />}
         {activeTab === 2 && <ScannerTab
           clubId={clubId}
@@ -293,6 +285,12 @@ export default function OwnerDashboard() {
             style={{ width: "100%", marginTop: 20, padding: 14, background: "#BF00FF22", border: "1px solid #BF00FF", borderRadius: 12, color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer" }}
           >
             🎮 Show me around
+          </button>
+          <button
+            onClick={() => navigate("/how-it-works?for=owner")}
+            style={{ width: "100%", marginTop: 8, padding: 14, background: "transparent", border: "1px solid #3a0055", borderRadius: 12, color: "#ddd", fontSize: 15, cursor: "pointer" }}
+          >
+            How it works
           </button>
           <SettingsTab
             clubId={clubId}
@@ -357,7 +355,6 @@ export default function OwnerDashboard() {
 }
 
 function OverviewTab({
-  onShowTour,
   clubId,
   club,
   members,
@@ -369,7 +366,6 @@ function OverviewTab({
   pointSettings,
   onMemberUpdate,
 }: {
-  onShowTour: () => void;
   clubId: string;
   club: ClubProfile;
   members: Member[];
@@ -458,12 +454,6 @@ function OverviewTab({
           >
             Copy club link
           </button>
-          <button
-              onClick={onShowTour}
-              style={{ marginTop: 10, marginLeft: 8, padding: "8px 14px", background: "transparent", border: "1px solid #3a0055", borderRadius: 10, color: "#ddd", fontSize: 13, cursor: "pointer" }}
-            >
-              Show me around
-            </button>
         </div>
 
         <div

@@ -130,7 +130,7 @@ const NAV = [
   { label: "Home", icon: "🏠" },
   { label: "Events", icon: "🎉" },
   { label: "Clubs", icon: "🏛️" },
-  { label: "Profile", icon: "👤" },
+  { label: "Settings", icon: "⚙️" },
 ];
 
 function toMillis(value: FirestoreDateLike): number {
@@ -544,7 +544,7 @@ useEffect(() => {
         key={clubs.length > 0 ? "member" : "new"}
         storageKey={`noctu:tour:${uid}:${clubs.length > 0 ? "member" : "new"}`}
         steps={clubs.length > 0 ? MEMBER_TOUR : NEW_MEMBER_TOUR}
-        ready={!showUsernameModal}
+        ready={!showUsernameModal && activeTab === 0}
         replay={tourReplay}
       />
       {showUsernameModal && (
@@ -926,6 +926,20 @@ useEffect(() => {
 
         {activeTab === 3 && (
           <div style={{ paddingTop: 24 }}>
+            <button
+              onClick={() => { setActiveTab(0); setTourReplay((n) => n + 1); }}
+              style={{ width: "100%", padding: "14px", background: "#BF00FF22", border: "1px solid #BF00FF", borderRadius: 12, color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer", marginBottom: 8 }}
+            >
+              🎮 Show me around
+            </button>
+
+            <button
+              onClick={() => navigate("/how-it-works")}
+              style={{ width: "100%", padding: "14px", background: "transparent", border: "1px solid #3a0055", borderRadius: 12, color: "#ddd", fontSize: 15, cursor: "pointer", marginBottom: 8 }}
+            >
+              How it works
+            </button>
+
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginBottom: 24 }}>
               <div
                 onClick={() => profileInputRef.current?.click()}
@@ -1150,19 +1164,6 @@ useEffect(() => {
               </div>
             )}
 
-            <button
-              onClick={() => { setActiveTab(0); setTourReplay((n) => n + 1); }}
-              style={{ width: "100%", padding: "14px", background: "#BF00FF22", border: "1px solid #BF00FF", borderRadius: 12, color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer", marginBottom: 8 }}
-            >
-              🎮 Show me around
-            </button>
-
-            <button
-              onClick={() => navigate("/how-it-works")}
-              style={{ width: "100%", padding: "14px", background: "transparent", border: "1px solid #3a0055", borderRadius: 12, color: "#ddd", fontSize: 15, cursor: "pointer", marginBottom: 8 }}
-            >
-              How it works
-            </button>
 
             <button
   onClick={async () => {

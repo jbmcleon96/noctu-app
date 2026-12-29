@@ -13,11 +13,11 @@ export const OWNER_TOUR: TourStep[] = [
 ];
 
 export const MEMBER_TOUR: TourStep[] = [
-  { target: "points", title: "Your points ⭐", text: "Come in, get points. The bar fills up until you win a prize." },
+  { target: "points", title: "Your points ⭐", text: "Come in, get points. Keep earning to win prizes." },
   { target: "qr", title: "Your code 📱", text: "Show this to staff at the door or bar. That's how you get points." },
   { target: "rewards", title: "Prizes 🎁", text: "Have enough points? Show your code and ask for your prize." },
   { target: "nav-events", title: "Events 🎉", text: "See what's happening. Tap it.", tap: true },
-  { target: "nav-profile", title: "Profile 👤", text: "Your info lives here. Tap it.", tap: true },
+  { target: "nav-settings", title: "Settings ⚙️", text: "Your info and help live here. Tap it.", tap: true },
   { target: "nav-home", title: "Home 🏠", text: "Tap here to go back.", tap: true },
   { target: "nav-clubs", title: "Clubs 🏛️", text: "Join more clubs here any time." },
 ];
