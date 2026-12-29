@@ -1,3 +1,5 @@
+import Tour from "../components/Tour";
+import { OWNER_TOUR } from "../lib/tours";
 import { celebrate } from "../lib/celebrate";
 import React, { useState, useEffect, useRef } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
@@ -119,6 +121,7 @@ export default function OwnerDashboard() {
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState(0);
+  const [tourReplay, setTourReplay] = useState(0);
   const [club, setClub] = useState<ClubProfile | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
@@ -258,8 +261,10 @@ export default function OwnerDashboard() {
         </div>
       </div>
 
+      <Tour storageKey={`noctu:tour:${clubId}`} steps={OWNER_TOUR} ready replay={tourReplay} />
+
       <div style={{ padding: "0 16px" }}>
-        {activeTab === 0 && <OverviewTab clubId={clubId} club={club} members={members} topMembers={topMembers} birthdayMembers={birthdayMembers} upcomingEvents={upcomingEvents} onEventsChange={setEvents} totalPoints={totalPoints} pointSettings={pointSettings} onMemberUpdate={updateMember} />}
+        {activeTab === 0 && <OverviewTab onShowTour={() => setTourReplay((n) => n + 1)} clubId={clubId} club={club} members={members} topMembers={topMembers} birthdayMembers={birthdayMembers} upcomingEvents={upcomingEvents} onEventsChange={setEvents} totalPoints={totalPoints} pointSettings={pointSettings} onMemberUpdate={updateMember} />}
         {activeTab === 1 && <MembersTab members={members} showBirthdays={club.showBirthdays} />}
         {activeTab === 2 && <ScannerTab
           clubId={clubId}
@@ -279,6 +284,16 @@ export default function OwnerDashboard() {
           />
         )}
         {activeTab === 5 && (
+          <>
+          <button
+            onClick={() => {
+              setActiveTab(0);
+              setTourReplay((n) => n + 1);
+            }}
+            style={{ width: "100%", marginTop: 20, padding: 14, background: "#BF00FF22", border: "1px solid #BF00FF", borderRadius: 12, color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer" }}
+          >
+            🎮 Show me around
+          </button>
           <SettingsTab
             clubId={clubId}
             pointSettings={pointSettings}
@@ -288,6 +303,7 @@ export default function OwnerDashboard() {
               setPointSettings(nextSettings);
             }}
           />
+          </>
         )}
       </div>
 
@@ -310,6 +326,7 @@ export default function OwnerDashboard() {
         {NAV_TABS.map((tab, i) => (
           <button
             key={tab}
+            data-tour={`nav-${tab.toLowerCase()}`}
             onClick={() => setActiveTab(i)}
             style={{
               background: "transparent",
@@ -340,6 +357,7 @@ export default function OwnerDashboard() {
 }
 
 function OverviewTab({
+  onShowTour,
   clubId,
   club,
   members,
@@ -351,6 +369,7 @@ function OverviewTab({
   pointSettings,
   onMemberUpdate,
 }: {
+  onShowTour: () => void;
   clubId: string;
   club: ClubProfile;
   members: Member[];
@@ -425,6 +444,7 @@ function OverviewTab({
             {[[club.city, club.state].filter(Boolean).join(", "), "Founding club"].filter(Boolean).join(" · ")}
           </div>
           <button
+            data-tour="club-link"
             onClick={async () => {
               const link = `${window.location.origin}/clubs/${clubId}`;
               try {
@@ -438,6 +458,12 @@ function OverviewTab({
           >
             Copy club link
           </button>
+          <button
+              onClick={onShowTour}
+              style={{ marginTop: 10, marginLeft: 8, padding: "8px 14px", background: "transparent", border: "1px solid #3a0055", borderRadius: 10, color: "#ddd", fontSize: 13, cursor: "pointer" }}
+            >
+              Show me around
+            </button>
         </div>
 
         <div
@@ -683,7 +709,7 @@ function EventsCard({
   }
 
   return (
-    <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
+    <div data-tour="events" style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
       <div style={{ color: "#fff", fontSize: 14, fontWeight: 700, marginBottom: 12 }}>Upcoming Events</div>
       {events.map((ev) => (
         <div key={ev.id} style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 10 }}>
@@ -1163,6 +1189,7 @@ function ScannerTab({
       </div>
 
       <div
+        data-tour="scan-modes"
         style={{
           display: "flex",
           background: "#110018",
@@ -1541,7 +1568,7 @@ function RewardsTab({
         </div>
       )}
 
-      <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
+      <div data-tour="reward-form" style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
         <div style={{ color: "#fff", fontSize: 15, fontWeight: 700, marginBottom: 14 }}>Create new reward</div>
 
         <div style={{ color: "#aaa", fontSize: 11, letterSpacing: 1, marginBottom: 4 }}>REWARD NAME</div>

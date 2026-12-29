@@ -1,0 +1,13 @@
+.tour-shade { position: fixed; background: rgba(0, 0, 0, 0.76); z-index: 9000; }
+.tour-ring { position: fixed; z-index: 9001; pointer-events: none; border: 3px solid #ffd700; border-radius: 14px; animation: tour-pulse 0.9s ease-in-out infinite alternate; }
+.tour-card { position: fixed; z-index: 9002; left: 50%; transform: translateX(-50%); width: min(92vw, 360px); box-sizing: border-box; background: #16002a; border: 1px solid #bf00ff; border-radius: 16px; padding: 14px 16px; color: #fff; font-family: Inter, sans-serif; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6); }
+.tour-progress { height: 6px; border-radius: 99px; background: #2a0040; overflow: hidden; margin-bottom: 10px; }
+.tour-progress div { height: 100%; background: linear-gradient(90deg, #bf00ff, #ff6b9d); }
+.tour-title { font-size: 17px; font-weight: 800; margin-bottom: 4px; }
+.tour-text { font-size: 14px; line-height: 1.45; color: #ddd; }
+.tour-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+.tour-skip { background: none; border: none; color: #999; font-size: 13px; cursor: pointer; padding: 6px 0; }
+.tour-next { background: linear-gradient(135deg, #bf00ff, #ff6b9d); border: none; border-radius: 10px; color: #fff; font-weight: 700; padding: 9px 22px; cursor: pointer; }
+.tour-hint { color: #ffd700; font-size: 13px; font-weight: 700; }
+@keyframes tour-pulse { from { box-shadow: 0 0 4px 1px #ffd700; } to { box-shadow: 0 0 20px 7px #ffd700; } }
+@media (prefers-reduced-motion: reduce) { .tour-ring { animation: none; } }

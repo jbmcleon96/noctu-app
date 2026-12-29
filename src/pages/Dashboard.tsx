@@ -1,3 +1,5 @@
+import Tour from "../components/Tour";
+import { MEMBER_TOUR, NEW_MEMBER_TOUR } from "../lib/tours";
 import PointsMeter from "../components/PointsMeter";
 import { celebrate } from "../lib/celebrate";
 import { noticeProgress } from "../lib/progress";
@@ -196,6 +198,7 @@ export default function Dashboard() {
   const galleryInputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   const [activeTab, setActiveTab] = useState(0);
+  const [tourReplay, setTourReplay] = useState(0);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [clubs, setClubs] = useState<Club[]>([]);
@@ -537,6 +540,13 @@ useEffect(() => {
 
   return (
     <div style={{ minHeight: "100vh", maxWidth: 480, margin: "0 auto", background: "#0a0010", fontFamily: "'Inter', sans-serif", paddingBottom: 80 }}>
+      <Tour
+        key={clubs.length > 0 ? "member" : "new"}
+        storageKey={`noctu:tour:${uid}:${clubs.length > 0 ? "member" : "new"}`}
+        steps={clubs.length > 0 ? MEMBER_TOUR : NEW_MEMBER_TOUR}
+        ready={!showUsernameModal}
+        replay={tourReplay}
+      />
       {showUsernameModal && (
         <div style={{ position: "fixed", inset: 0, background: "#000000cc", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
           <div style={{ background: "#110018", border: "1px solid #3a0055", borderRadius: 20, padding: 28, width: "100%", maxWidth: 380 }}>
@@ -592,7 +602,7 @@ useEffect(() => {
               {activeClub ? [activeClub.clubName ?? "Club", activeClub.city].filter(Boolean).join(" · ") : "Find a club to start earning"}
             </div>
 
-            <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
+            <div data-tour="points" style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
               {activeClub ? (
                 <>
                   {clubs.length > 1 && (
@@ -623,6 +633,7 @@ useEffect(() => {
             </div>
 
             <div
+              data-tour="qr"
               style={{
                 background: "#110018",
                 border: `2px solid ${sub.color}`,
@@ -791,7 +802,7 @@ useEffect(() => {
             </div>
 
             {activeClub && rewards.length > 0 && (
-              <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
+              <div data-tour="rewards" style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
                 <div style={{ color: "#aaa", fontSize: 12, fontWeight: 600, letterSpacing: 1, marginBottom: 12 }}>REWARDS</div>
                 {rewards.map((r) => (
                   <div key={r.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, marginBottom: 10 }}>
@@ -1140,6 +1151,13 @@ useEffect(() => {
             )}
 
             <button
+              onClick={() => { setActiveTab(0); setTourReplay((n) => n + 1); }}
+              style={{ width: "100%", padding: "14px", background: "#BF00FF22", border: "1px solid #BF00FF", borderRadius: 12, color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer", marginBottom: 8 }}
+            >
+              🎮 Show me around
+            </button>
+
+            <button
               onClick={() => navigate("/how-it-works")}
               style={{ width: "100%", padding: "14px", background: "transparent", border: "1px solid #3a0055", borderRadius: 12, color: "#ddd", fontSize: 15, cursor: "pointer", marginBottom: 8 }}
             >
@@ -1184,6 +1202,7 @@ useEffect(() => {
         {NAV.map((tab, i) => (
           <button
             key={tab.label}
+            data-tour={`nav-${tab.label.toLowerCase()}`}
             onClick={() => {
               if (tab.label === "Clubs") {
                 navigate("/clubs");
