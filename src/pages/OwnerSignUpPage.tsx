@@ -1,3 +1,4 @@
+import { authError } from '../lib/authErrors'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../providers/AuthProvider'
@@ -28,7 +29,7 @@ export default function OwnerSignUpPage() {
     setMessage('Account created. Your club is now on the free early access plan.')
     navigate('/owner-onboarding')
   } catch (error: any) {
-    setMessage(error?.message || 'Could not create account.')
+    setMessage(authError(error, 'Could not create account. Please try again.'))
   } finally {
     setLoading(false)
   }

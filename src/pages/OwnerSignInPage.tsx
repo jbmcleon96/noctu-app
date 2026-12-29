@@ -1,3 +1,6 @@
+import { authError } from '../lib/authErrors'
+import { sendPasswordResetEmail } from 'firebase/auth'
+import { auth } from '../firebase'
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../providers/AuthProvider'
@@ -17,9 +20,19 @@ export default function OwnerSignInPage() {
       await signIn(email, password)
       navigate('/owner-dashboard')
     } catch (error: any) {
-      setMessage(error?.message || 'Could not sign in.')
+      setMessage(authError(error, 'Could not sign in. Please try again.'))
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleForgotPassword = async () => {
+    if (!email.trim()) return setMessage('Type your email above first, then tap Forgot password.')
+    try {
+      await sendPasswordResetEmail(auth, email.trim())
+      setMessage('If that email has an account, a reset link is on its way. Check spam too.')
+    } catch (error) {
+      setMessage(authError(error, 'Could not send the reset email. Please try again.'))
     }
   }
 
@@ -54,6 +67,7 @@ export default function OwnerSignInPage() {
             <input style={{width:'100%',height:58,borderRadius:16,border:'1px solid rgba(191,0,255,0.22)',background:'rgba(255,255,255,0.04)',color:'#F6EEFF',padding:'0 18px',fontSize:17,outline:'none',fontFamily:'inherit'}} type="password" placeholder="Password" value={password} onChange={(e)=>setPassword(e.target.value)}/>
           </div>
           <button style={{width:'100%',height:58,borderRadius:999,border:'none',fontSize:16,fontWeight:800,cursor:'pointer',background:'linear-gradient(135deg,#E15BFF 0%,#BF00FF 55%,#8A00B8 100%)',color:'white',boxShadow:'0 0 40px rgba(191,0,255,0.4)',opacity:loading||!email.trim()||!password.trim()?0.5:1,fontFamily:'inherit'}} onClick={handleSignIn} disabled={loading||!email.trim()||!password.trim()}>{loading?'Signing in...':'Sign in'}</button>
+          <button type="button" onClick={handleForgotPassword} style={{background:'transparent',border:'none',color:'#BF00FF',fontSize:13,cursor:'pointer',fontFamily:'inherit'}}>Forgot password?</button>
           <div style={{minHeight:20,color:'#E7B5FF',fontSize:14,textAlign:'center'}}>{message}</div>
         </div>
 

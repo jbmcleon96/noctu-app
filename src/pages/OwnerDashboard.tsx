@@ -1,3 +1,4 @@
+import { withUsernames } from "../lib/usernames";
 import { claimFoundingSpot } from "../lib/founding";
 import Tour from "../components/Tour";
 import HistoryTab from "./HistoryTab";
@@ -176,11 +177,23 @@ export default function OwnerDashboard() {
   // Keep the member list and totals current as guests join and earn points.
   useEffect(() => {
     if (!user) return;
-    return onSnapshot(
+    let latest = 0;
+    const stop = onSnapshot(
       collection(db, "clubs", clubId, "members"),
-      (snap) => setMembers(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Member))),
+      (snap) => {
+        const version = ++latest;
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Member));
+        setMembers(list);
+        withUsernames(list).then((named) => {
+          if (version === latest) setMembers(named);
+        });
+      },
       (e) => console.error(e)
     );
+    return () => {
+      latest = -1;
+      stop();
+    };
   }, [user, clubId]);
 
   useEffect(() => {
@@ -852,7 +865,7 @@ function MembersTab({ members, showBirthdays }: { members: Member[]; showBirthda
                 <span style={{ color: "#fff", fontSize: 14, fontWeight: 600 }}>{m.displayName || m.username}</span>
                 {isBday && <span>🎂</span>}
               </div>
-              <div style={{ color: "#666", fontSize: 12 }}>@{m.username}</div>
+              {m.username && <div style={{ color: "#666", fontSize: 12 }}>@{m.username}</div>}
               {showBirthdays && m.birthday && (
                 <div style={{ color: "#555", fontSize: 11 }}>🗓 {parseBirthday(m.birthday)?.toLocaleDateString()}</div>
               )}
@@ -1155,8 +1168,8 @@ function ScannerTab({
       const q = search.trim().toLowerCase().replace(/^@/, "");
       const digits = /^[\d\s()+.-]+$/.test(q) ? q.replace(/\D/g, "") : "";
 
-      const found = membersSnap.docs.find((d) => {
-        const data = d.data() as any;
+      const list = await withUsernames(membersSnap.docs.map((d) => ({ ...d.data(), id: d.id } as Member & { phone?: string })));
+      const found = list.find((data) => {
         const name = String(data.displayName ?? "").toLowerCase();
         const username = String(data.username ?? "").toLowerCase();
         const phone = String(data.phone ?? "").toLowerCase();

@@ -1,3 +1,4 @@
+import { authError } from '../lib/authErrors'
 import { useEffect, useRef, useState } from 'react'
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore'
 import { db } from '../firebase'
@@ -103,7 +104,7 @@ const lbl: React.CSSProperties = { color: 'rgba(233,210,255,0.78)', fontSize: '1
     } catch (err: any) {
       creating.current = false
       console.error("SIGNUP ERROR:", err)
-      setError(err.message || 'Could not create account.')
+      setError(authError(err, 'Could not create account. Please try again.'))
     } finally {
       setLoading(false)
     }
