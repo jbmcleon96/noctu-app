@@ -1,3 +1,4 @@
+import PayoutsCard from "../components/PayoutsCard";
 import { withUsernames } from "../lib/usernames";
 import { claimFoundingSpot } from "../lib/founding";
 import Tour from "../components/Tour";
@@ -126,7 +127,7 @@ export default function OwnerDashboard() {
   const { user, loading: authLoading, logout } = useAuth();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState(0);
+  const [activeTab, setActiveTab] = useState(() => (new URLSearchParams(window.location.search).has("payouts") ? 6 : 0));
   const [tourReplay, setTourReplay] = useState(0);
   const [club, setClub] = useState<ClubProfile | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
@@ -524,7 +525,7 @@ function OverviewTab({
       </div>
 
       <div style={{ color: "#888", fontSize: 12, textAlign: "center", marginBottom: 16 }}>
-        Paid memberships and revenue reporting are coming soon.
+        Set up paid memberships in Settings, under Get paid.
       </div>
 
       <div style={{ marginBottom: 16 }}>
@@ -1077,12 +1078,12 @@ function ScannerTab({
         elite: ps.tierMultipliers?.elite ?? 3,
       };
 
-      const subscription = member.subscription ?? "free";
-      const pts = Math.round(base * (multipliers[subscription] ?? 1));
       // Points belong to this club only, so the balance lives on the club's member record.
       const thresholds = ps.tierThresholds ?? DEFAULT_THRESHOLDS;
       const saved = await runTransaction(db, async (tx) => {
         const existing = (await tx.get(clubMemberRef)).data();
+        const subscription = String(existing?.subscription ?? "free");
+        const pts = Math.round(base * (multipliers[subscription] ?? 1));
         const newPoints = Number(existing?.points ?? 0) + pts;
         const lifetimePoints = Number(existing?.lifetimePoints ?? existing?.points ?? 0) + pts;
         const record = {
@@ -1113,10 +1114,11 @@ function ScannerTab({
           memberName: member.displayName || member.username || "Member",
           by: staffRef.current,
         });
-        return record;
+        return { record, pts };
       });
-      onMemberUpdate(memberId, saved);
-      const newTier = saved.tier;
+      const { record, pts } = saved;
+      onMemberUpdate(memberId, record);
+      const newTier = record.tier;
 
       setScanResult({
         success: true,
@@ -1943,6 +1945,8 @@ useEffect(() => {
           />
         </div>
       </div>
+
+      <PayoutsCard clubId={clubId} />
 
       <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16 }}>
         <div style={{ color: "#aaa", fontSize: 11, fontWeight: 600, letterSpacing: 1, marginBottom: 4 }}>

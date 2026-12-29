@@ -1,3 +1,4 @@
+import ClubPlans from "../components/ClubPlans";
 import { useEffect, useState } from "react";
 import TextOptIn from "../components/TextOptIn";
 import { useParams, useNavigate } from "react-router-dom";
@@ -110,7 +111,7 @@ export default function ClubDetailPage() {
       const userSnap = await getDoc(userRef);
       const ud = (userSnap.data() ?? {}) as {
         displayName?: string; username?: string; photoURL?: string;
-        birthday?: string; phone?: string; subscription?: string;
+        birthday?: string; phone?: string;
       };
       const clubName = club?.clubName || "the club";
 
@@ -139,7 +140,7 @@ export default function ClubDetailPage() {
         phone: ud.phone || "",
         points: welcomeBonus,
         tier: "Access",
-        subscription: ud.subscription || "free",
+        subscription: "free",
         birthday: ud.birthday || "",
         joinedAt: Date.now(),
       });
@@ -292,30 +293,7 @@ export default function ClubDetailPage() {
             </>
           )}
 
-          {(club.perks?.starter || club.perks?.vip || club.perks?.elite) && (
-            <>
-              <div className="noctu-divider" style={club.primaryColor ? { background: club.primaryColor } : undefined} />
-              <div className="noctu-card-title">What you unlock</div>
-              {club.perks?.starter && (
-                <div style={{ marginBottom: 10 }}>
-                  <div style={{ color: "#BF00FF", fontSize: 12, fontWeight: 700, letterSpacing: 0.5, marginBottom: 2 }}>STARTER</div>
-                  <p className="noctu-subtext" style={{ margin: 0 }}>{club.perks.starter}</p>
-                </div>
-              )}
-              {club.perks?.vip && (
-                <div style={{ marginBottom: 10 }}>
-                  <div style={{ color: "#ff6b9d", fontSize: 12, fontWeight: 700, letterSpacing: 0.5, marginBottom: 2 }}>VIP</div>
-                  <p className="noctu-subtext" style={{ margin: 0 }}>{club.perks.vip}</p>
-                </div>
-              )}
-              {club.perks?.elite && (
-                <div style={{ marginBottom: 10 }}>
-                  <div style={{ color: "#ffd700", fontSize: 12, fontWeight: 700, letterSpacing: 0.5, marginBottom: 2 }}>ELITE</div>
-                  <p className="noctu-subtext" style={{ margin: 0 }}>{club.perks.elite}</p>
-                </div>
-              )}
-            </>
-          )}
+          {clubId && <ClubPlans clubId={clubId} perks={club.perks} isMember={isMember} />}
         </div>
       </div>
     </div>

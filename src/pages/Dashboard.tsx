@@ -78,6 +78,7 @@ interface Reward {
 }
 
 interface Membership {
+  subscription?: string;
   points: number;
   lifetimePoints: number;
   rewards: Reward[];
@@ -102,21 +103,11 @@ const TIER_COLORS: Record<string, string> = {
   Obsidian: "#BF00FF",
 };
 
-// Turn on once clubs can be paid their share of subscriptions.
-const PAID_PLANS_ENABLED = false;
-
-const SUBSCRIPTIONS: Record<string, { label: string; color: string; multiplier: number; price: string }> = {
-  free: { label: "Free", color: "#888", multiplier: 1, price: "" },
-  starter: { label: "Starter", color: "#ff6b6b", multiplier: 1.25, price: "$9.99/mo" },
-  vip: { label: "VIP", color: "#BF00FF", multiplier: 2, price: "$19.99/mo" },
-  elite: { label: "Elite", color: "#FFD700", multiplier: 3, price: "$49.99/mo" },
-};
-
-const BENEFITS: Record<string, string[]> = {
-  free: ["1× points on every scan", "Access to club events", "Basic member profile"],
-  starter: ["1.25× points on every purchase", "$20 house credits every month", "Priority entry on regular nights", "Monthly member-only events"],
-  vip: ["2× points on every scan", "$35 house credits every month", "Skip the line every visit", "VIP lounge access", "Birthday bonus points"],
-  elite: ["3× points on every scan", "$75 house credits every month", "Dedicated host every visit", "Private table priority", "Exclusive elite events", "Free cover every night"],
+const SUBSCRIPTIONS: Record<string, { label: string; color: string }> = {
+  free: { label: "Free", color: "#888" },
+  starter: { label: "Starter", color: "#ff6b6b" },
+  vip: { label: "VIP", color: "#BF00FF" },
+  elite: { label: "Elite", color: "#FFD700" },
 };
 
 const EVENT_GRADIENTS = [
@@ -209,7 +200,6 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [uploadingGalleryIndex, setUploadingGalleryIndex] = useState<number | null>(null);
-  const [savingSubscription, setSavingSubscription] = useState<string | null>(null);
   const [showUsernameModal, setShowUsernameModal] = useState(false);
   const [usernameInput, setUsernameInput] = useState("");
   const [birthdayInput, setBirthdayInput] = useState("");
@@ -218,52 +208,6 @@ export default function Dashboard() {
 
   const uid = user?.uid ?? "";
   
-const PRICE_IDS: Record<string, string> = {
-  starter: "price_1TlYvfBprLkwkiEd4eJzkZUU",
-  elite: "price_1TlYvYBprLkwkiEdexU2z1Rl",
-  vip: "price_1TlYvcBprLkwkiEdp4vI7kEP",
-};
-  async function startCheckout(plan: "starter" | "vip" | "elite") {
-  if (!uid || !user?.email) {
-    alert("Please sign in again.");
-    return;
-  }
-
-  setSavingSubscription(plan);
-
-  try {
-   const response = await fetch("/api/create-checkout-session", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-  priceId: PRICE_IDS[plan],
-  userType: plan,
-  uid,
-  email: user.email,
-    }),
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data?.error || "Could not start checkout.");
-    }
-
-    if (!data?.url) {
-      throw new Error("Stripe checkout URL missing.");
-    }
-
-    window.location.href = data.url;
-  } catch (e) {
-    console.error("Checkout start error:", e);
-    alert("Could not open Stripe checkout.");
-    } finally {
-    setSavingSubscription(null);
-  }
-}
-
 useEffect(() => {
     // Someone who opened a club's link before signing in goes back to that club.
     const returnTo = sessionStorage.getItem("returnTo");
@@ -347,6 +291,7 @@ useEffect(() => {
                 .map((r) => ({ id: r.id, ...(r.data() as Omit<Reward, "id">) }))
                 .sort((a, b) => a.pts - b.pts),
               tier: member.tier || "Access",
+              subscription: member.subscription || "free",
               thresholds: { ...DEFAULT_THRESHOLDS, ...(settingsSnap.data()?.tierThresholds ?? {}) },
             };
 
@@ -521,10 +466,10 @@ useEffect(() => {
     );
   }
 
-  const currentSubscription = profile?.subscription ?? "free";
-  const sub = SUBSCRIPTIONS[currentSubscription] ?? SUBSCRIPTIONS.free;
-  const activeClub = clubs.find((c) => c.id === selectedClubId) ?? clubs[0];
+    const activeClub = clubs.find((c) => c.id === selectedClubId) ?? clubs[0];
   const membership = activeClub ? memberships[activeClub.id] : undefined;
+  const currentSubscription = membership?.subscription ?? "free";
+  const sub = SUBSCRIPTIONS[currentSubscription] ?? SUBSCRIPTIONS.free;
   const currentPoints = membership?.points ?? 0;
   const currentTier = membership?.tier ?? "Access";
   const lifetimePoints = membership?.lifetimePoints ?? 0;
@@ -679,34 +624,13 @@ useEffect(() => {
                 YOUR SUBSCRIPTION
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8, marginBottom: 16 }}>
-                {Object.entries(SUBSCRIPTIONS).map(([key, s]) => (
-                  <div
-                    key={key}
-                    style={{
-                      background: currentSubscription === key ? s.color : "#1a002a",
-                      border: `1px solid ${currentSubscription === key ? s.color : "#3a0055"}`,
-                      borderRadius: 10,
-                      padding: "10px 4px",
-                      textAlign: "center",
-                    }}
-                  >
-                    <div style={{ color: currentSubscription === key ? "#fff" : "#aaa", fontSize: 13, fontWeight: 700 }}>
-                      {s.label}
-                    </div>
-                    {s.price && (
-                      <div style={{ color: currentSubscription === key ? "#ffffff99" : "#555", fontSize: 10, marginTop: 2 }}>
-                        {PAID_PLANS_ENABLED ? s.price : "Coming soon"}
-                      </div>
-                    )}
-                  </div>
-                ))}
+              <div style={{ color: "#ccc", fontSize: 13, marginBottom: 12 }}>
+                {activeClub ? `${sub.label} at ${activeClub.clubName ?? "your club"}` : "Join a club to see its plans."}
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", borderRadius: 12, overflow: "hidden", border: "1px solid #2a0040" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", borderRadius: 12, overflow: "hidden", border: "1px solid #2a0040" }}>
                 {[
                   { label: "POINTS", value: currentPoints.toLocaleString(), color: "#ff6b6b" },
-                  { label: "CREDITS", value: currentSubscription === "free" ? "$0.00" : currentSubscription === "starter" ? "$20.00" : currentSubscription === "vip" ? "$35.00" : "$75.00", color: "#BF00FF" },
                   { label: "TIER", value: currentTier.toUpperCase(), color: "#fff" },
                 ].map((s, i) => (
                   <div
@@ -719,76 +643,13 @@ useEffect(() => {
                 ))}
               </div>
 
-              {PAID_PLANS_ENABLED ? (
-              <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 8 }}>
-                {currentSubscription !== "starter" && (
-                  <button
-                    onClick={() => startCheckout("starter")}
-                    disabled={savingSubscription !== null}
-                    style={{
-                      width: "100%",
-                      padding: "10px 14px",
-                      borderRadius: 10,
-                      border: "1px solid #ff6b6b",
-                      background: "#ff6b6b22",
-                      color: "#ff6b6b",
-                      fontSize: 13,
-                      fontWeight: 700,
-                      cursor: "pointer",
-                      opacity: savingSubscription ? 0.7 : 1,
-                    }}
-                  >
-                    {savingSubscription === "starter" ? "Saving..." : "Upgrade to Starter · $9.99/mo"}
-                  </button>
-                )}
-
-                {currentSubscription !== "vip" && (
-  <button
-    onClick={() => startCheckout("vip")}
-    disabled={savingSubscription !== null}
-    style={{
-      width: "100%",
-      padding: "10px 14px",
-      borderRadius: 999,
-      border: "1px solid rgba(191,0,255,0.35)",
-      background: "rgba(191,0,255,0.10)",
-      color: "#fff",
-      fontSize: 14,
-      fontWeight: 700,
-      cursor: "pointer",
-      opacity: savingSubscription !== null ? 0.7 : 1,
-    }}
-  >
-    {savingSubscription === "vip" ? "Saving..." : "Upgrade to VIP · $19.99/mo"}
-  </button>
-)}
-                    
-                    
-
-                {currentSubscription !== "elite" && (
-  <button
-    disabled={savingSubscription !== null}
-    style={{
-      width: "100%",
-      padding: "10px 14px",
-      borderRadius: 10,
-      border: "1px solid #FFD700",
-      background: "#FFD70022",
-      color: "#FFD700",
-      fontWeight: 700,
-      cursor: "pointer",
-      opacity: savingSubscription === "elite" ? 0.7 : 1,
-    }}
-    onClick={() => startCheckout("elite")}
-  >
-    {savingSubscription === "elite" ? "Saving..." : "Upgrade to Elite · $49.99/mo"}
-  </button>
-)}
-              </div>
-              ) : (
-                <div style={{ marginTop: 16, color: "#888", fontSize: 12, textAlign: "center" }}>
-                  Paid plans are coming soon.
-                </div>
+              {activeClub && (
+                <button
+                  onClick={() => navigate(`/clubs/${activeClub.id}`)}
+                  style={{ marginTop: 16, width: "100%", padding: "10px 14px", borderRadius: 999, border: "1px solid rgba(191,0,255,0.35)", background: "rgba(191,0,255,0.10)", color: "#fff", fontSize: 14, fontWeight: 700, cursor: "pointer" }}
+                >
+                  {currentSubscription === "free" ? "See plans" : "Manage plan"}
+                </button>
               )}
             </div>
 
@@ -1122,7 +983,6 @@ useEffect(() => {
 
             <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
               {[
-                { label: "Subscription", value: sub.label },
                 { label: "Member Since", value: formatDate(profile?.createdAt, { month: "long", year: "numeric" }) },
               ].map((row) => (
                 <div key={row.label} style={{ display: "flex", justifyContent: "space-between", marginBottom: 12 }}>
@@ -1132,21 +992,11 @@ useEffect(() => {
               ))}
             </div>
 
-            <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
-              <div style={{ color: "#aaa", fontSize: 12, fontWeight: 600, letterSpacing: 1, marginBottom: 12 }}>YOUR BENEFITS</div>
-              {(BENEFITS[currentSubscription] ?? BENEFITS.free).map((b) => (
-                <div key={b} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
-                  <div style={{ color: "#BF00FF", fontSize: 14 }}>✓</div>
-                  <div style={{ color: "#ccc", fontSize: 14 }}>{b}</div>
-                </div>
-              ))}
-            </div>
-
             {clubs.length > 0 && (
               <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
                 <div style={{ color: "#aaa", fontSize: 12, fontWeight: 600, letterSpacing: 1, marginBottom: 12 }}>MY CLUBS</div>
                 {clubs.map((c) => {
-                  const perkKey = currentSubscription as "free" | "starter" | "vip" | "elite";
+                  const perkKey = (memberships[c.id]?.subscription ?? "free") as "free" | "starter" | "vip" | "elite";
                   const clubPerk = perkKey !== "free" ? c.perks?.[perkKey] : undefined;
                   return (
                     <div key={c.id} style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 10 }}>

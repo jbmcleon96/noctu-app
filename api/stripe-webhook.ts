@@ -1,97 +1,89 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
+import Stripe from "stripe";
 
+// Keeps each member's plan in step with Stripe: new, renewed, unpaid and cancelled.
 function database() {
   if (!getApps().length) {
-    initializeApp({
-      credential: cert({
-        projectId: process.env.FIREBASE_PROJECT_ID,
-        clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-        privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n"),
-      }),
-    });
+    initializeApp(
+      process.env.FIRESTORE_EMULATOR_HOST
+        ? { projectId: process.env.FIREBASE_PROJECT_ID }
+        : {
+            credential: cert({
+              projectId: process.env.FIREBASE_PROJECT_ID,
+              clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+              privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n"),
+            }),
+          }
+    );
   }
   return getFirestore();
 }
 
-const MEMBER_PRICE_TO_PLAN: Record<string, string> = {
-  "price_1TlYvfBprLkwkiEd4eJzkZUU": "starter",
-  "price_1TlYvYBprLkwkiEdexU2z1Rl": "elite",
-  "price_1TlYvcBprLkwkiEdp4vI7kEP": "vip",
-};
-
-const OWNER_PRICE_TO_PLAN: Record<string, string> = {
-  "price_1TijO1PnBVGkz85Mnj11TyDM": "basic",
-  "price_1TijOtPnBVGkz85Mr0hvLHgg": "pro",
-  "price_1TijQsPnBVGkz85M6NfRBYck": "enterprise",
-};
+// Stripe needs the body exactly as sent to check the signature.
+export const config = { api: { bodyParser: false } };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") return res.status(405).end();
 
+  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY as string);
+  let event: Stripe.Event;
   try {
-    const Stripe = (await import("stripe")).default;
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY as string);
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    event = stripe.webhooks.constructEvent(
+      Buffer.concat(chunks),
+      req.headers["stripe-signature"] as string,
+      process.env.STRIPE_WEBHOOK_SECRET as string
+    );
+  } catch (error) {
+    console.error("Webhook signature failed:", error);
+    return res.status(400).send("Bad signature");
+  }
 
-    const sig = req.headers["stripe-signature"] as string;
-    const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET as string;
+  try {
+    let id = "";
+    if (event.type === "checkout.session.completed") id = String(event.data.object.subscription ?? "");
+    if (event.type === "customer.subscription.updated" || event.type === "customer.subscription.deleted") id = event.data.object.id;
+    if (!id) return res.status(200).json({ received: true });
 
-    let event: any;
-    try {
-      const rawBody = await getRawBody(req);
-      event = stripe.webhooks.constructEvent(rawBody, sig, webhookSecret);
-    } catch (err: any) {
-      console.error("Webhook signature failed:", err.message);
-      return res.status(400).send(`Webhook Error: ${err.message}`);
-    }
+    // Messages can arrive out of order, so ask Stripe how things stand now.
+    const subscription = await stripe.subscriptions.retrieve(id);
+    const { uid, clubId, plan } = subscription.metadata;
+    if (!uid || !clubId || !plan) return res.status(200).json({ received: true });
 
-    if (event.type === "checkout.session.completed") {
-      const session = event.data.object;
-      const customerEmail = session.customer_details?.email;
-      const subscriptionId = session.subscription;
+    const active = ["active", "trialing", "past_due"].includes(subscription.status);
+    const db = database();
+    const membershipRef = db.doc(`memberships/${uid}_${clubId}`);
+    const memberRef = db.doc(`clubs/${clubId}/members/${uid}`);
 
-      if (!subscriptionId || !customerEmail) return res.status(200).end();
+    const replaced = await db.runTransaction(async (tx) => {
+      const [stored, member] = await Promise.all([tx.get(membershipRef), tx.get(memberRef)]);
+      const current = stored.data()?.live === subscription.livemode ? stored.data() : undefined;
+      const other = current?.active && current.subscriptionId !== id ? String(current.subscriptionId) : "";
+      // An old plan ending must not switch off a newer one.
+      if (other && !active) return "";
+      tx.set(membershipRef, {
+        uid,
+        clubId,
+        plan,
+        active,
+        subscriptionId: id,
+        live: subscription.livemode,
+        ending: subscription.cancel_at_period_end,
+        periodEnd: (subscription.items.data[0]?.current_period_end ?? 0) * 1000 || null,
+      });
+      if (member.exists) tx.update(memberRef, { subscription: active ? plan : "free" });
+      return other;
+    });
 
-      const subscription = await stripe.subscriptions.retrieve(subscriptionId as string);
-      const priceId = subscription.items.data[0]?.price?.id;
-
-      if (!priceId) return res.status(200).end();
-
-      // Find user by email in Firestore
-      const usersSnap = await database().collection("users").where("email", "==", customerEmail).limit(1).get();
-      if (usersSnap.empty) return res.status(200).end();
-
-      const userDoc = usersSnap.docs[0];
-      const userData = userDoc.data();
-
-      if (MEMBER_PRICE_TO_PLAN[priceId]) {
-        await userDoc.ref.update({
-          subscription: MEMBER_PRICE_TO_PLAN[priceId],
-          stripeSubscriptionId: subscriptionId,
-        });
-        console.log(`Updated member ${customerEmail} to ${MEMBER_PRICE_TO_PLAN[priceId]}`);
-      } else if (OWNER_PRICE_TO_PLAN[priceId]) {
-        await userDoc.ref.update({
-          ownerPlan: OWNER_PRICE_TO_PLAN[priceId],
-          stripeSubscriptionId: subscriptionId,
-        });
-        console.log(`Updated owner ${customerEmail} to ${OWNER_PRICE_TO_PLAN[priceId]}`);
-      }
-    }
+    // Never bill a guest twice for the same club.
+    if (replaced) await stripe.subscriptions.cancel(replaced);
 
     return res.status(200).json({ received: true });
-  } catch (err: any) {
-    console.error("Webhook error:", err);
-    return res.status(500).json({ error: err.message });
+  } catch (error) {
+    console.error("Webhook error:", error);
+    return res.status(500).json({ error: "Webhook failed" });
   }
-}
-
-async function getRawBody(req: VercelRequest): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    req.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
-    req.on("end", () => resolve(Buffer.concat(chunks)));
-    req.on("error", reject);
-  });
 }
