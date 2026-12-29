@@ -55,8 +55,9 @@ service cloud.firestore {
         allow read: if signedIn();
         allow write: if isMe(clubId);
       }
+      // History can be added to and read, never changed or erased.
       match /activity/{entry} {
-        allow read, write: if isMe(clubId);
+        allow read, create: if isMe(clubId);
       }
       match /bubbleBlasts/{entry} {
         allow read, write: if isMe(clubId);

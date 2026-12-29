@@ -7,6 +7,7 @@ export const OWNER_TOUR: TourStep[] = [
   { target: "nav-scanner", title: "Scanner 📷", text: "This is how you check people in. Tap it.", tap: true },
   { target: "scan-modes", title: "Pick one, then scan", text: "Door or Bar gives points. Redeem gives a prize and takes the points." },
   { target: "nav-members", title: "Members 👥", text: "Everyone who joined your club. Tap it.", tap: true },
+  { target: "nav-history", title: "History 🕒", text: "Who got points or prizes, and when. Tap it.", tap: true },
   { target: "nav-settings", title: "Settings ⚙️", text: "Change your club info here. Tap it.", tap: true },
   { target: "nav-overview", title: "Home screen 📊", text: "Tap here to go back.", tap: true },
   { target: "events", title: "Events 🎉", text: "Having a party? Type the name and date here, then add it." },

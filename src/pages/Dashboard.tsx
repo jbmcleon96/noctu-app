@@ -317,7 +317,7 @@ useEffect(() => {
 
     
         const activitySnap = await getDocs(
-          query(collection(db, "users", uid, "activity"), orderBy("createdAt", "desc"), limit(10))
+          query(collection(db, "users", uid, "activity"), orderBy("createdAt", "desc"), limit(50))
         );
         setActivity(
           activitySnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Activity, "id">) }))
@@ -411,7 +411,7 @@ useEffect(() => {
     );
 
     stops.push(
-      onSnapshot(query(collection(db, "users", uid, "activity"), orderBy("createdAt", "desc"), limit(10)), (snap) => {
+      onSnapshot(query(collection(db, "users", uid, "activity"), orderBy("createdAt", "desc"), limit(50)), (snap) => {
         setActivity(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Activity, "id">) })));
       })
     );
@@ -841,7 +841,7 @@ useEffect(() => {
             )}
 
             <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16 }}>
-              <div style={{ color: "#aaa", fontSize: 12, fontWeight: 600, letterSpacing: 1, marginBottom: 12 }}>RECENT ACTIVITY</div>
+              <div style={{ color: "#aaa", fontSize: 12, fontWeight: 600, letterSpacing: 1, marginBottom: 12 }}>YOUR HISTORY</div>
               {activity.length === 0 && (
                 <div style={{ color: "#555", fontSize: 13, textAlign: "center", padding: "12px 0" }}>
                   No activity yet — get scanned at the door or bar to start earning.

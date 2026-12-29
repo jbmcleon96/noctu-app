@@ -1,4 +1,6 @@
 import Tour from "../components/Tour";
+import HistoryTab from "./HistoryTab";
+import ClubQr from "../components/ClubQr";
 import { OWNER_TOUR } from "../lib/tours";
 import { celebrate } from "../lib/celebrate";
 import React, { useState, useEffect, useRef } from "react";
@@ -114,8 +116,8 @@ const SUB_COLORS: Record<string, string> = {
   elite: "#FFD700",
 };
 
-const NAV_TABS = ["Overview", "Members", "Scanner", "Messaging", "Rewards", "Settings"];
-const NAV_ICONS = ["📊", "👥", "📷", "💬", "🎁", "⚙️"];
+const NAV_TABS = ["Overview", "Members", "Scanner", "Messaging", "Rewards", "History", "Settings"];
+const NAV_ICONS = ["📊", "👥", "📷", "💬", "🎁", "🕒", "⚙️"];
 
 export default function OwnerDashboard() {
   const { user, loading: authLoading, logout } = useAuth();
@@ -283,7 +285,8 @@ export default function OwnerDashboard() {
             onRewardRemoved={(id) => setRewards((prev) => prev.filter((r) => r.id !== id))}
           />
         )}
-        {activeTab === 5 && (
+        {activeTab === 5 && <HistoryTab clubId={clubId} members={members} />}
+        {activeTab === 6 && (
           <>
           <button
             onClick={() => {
@@ -406,6 +409,15 @@ function OverviewTab({
           lastBirthdayGiftYear: thisYear,
         };
         tx.update(memberRef, patch);
+        const entry = {
+          type: "birthday_bonus",
+          points: 200,
+          description: `🎂 Birthday gift from ${club.clubName} · +200 pts`,
+          clubId,
+          createdAt: serverTimestamp(),
+        };
+        tx.set(doc(collection(db, "users", m.id, "activity")), entry);
+        tx.set(doc(collection(db, "clubs", clubId, "activity")), { ...entry, memberId: m.id, memberName: m.displayName ?? "" });
         return patch;
       });
 
@@ -415,15 +427,6 @@ function OverviewTab({
       }
       onMemberUpdate(m.id, result);
 
-      const entry = {
-        type: "birthday_bonus",
-        points: 200,
-        description: `🎂 Birthday gift from ${club.clubName} · +200 pts`,
-        clubId,
-        createdAt: serverTimestamp(),
-      };
-      await addDoc(collection(db, "users", m.id, "activity"), entry);
-      await addDoc(collection(db, "clubs", clubId, "activity"), { ...entry, memberId: m.id });
     } catch (e) {
       console.error(e);
       setGiftError("Could not add the birthday gift.");
@@ -462,6 +465,9 @@ function OverviewTab({
           >
             Copy club link
           </button>
+          <div>
+            <ClubQr clubName={club.clubName || "Our club"} link={`${window.location.origin}/clubs/${clubId}`} />
+          </div>
         </div>
 
         <div
@@ -890,6 +896,10 @@ function ScannerTab({
     msg: string;
   } | null>(null);
   const [search, setSearch] = useState("");
+  // Staff share one login, so each person types their name for the history.
+  const [staff, setStaff] = useState(() => localStorage.getItem(`noctu:staff:${clubId}`) ?? "");
+  const staffRef = useRef(staff);
+  staffRef.current = staff.trim();
   const scannerRef = useRef<Html5QrcodeScanner | null>(null);
   // The camera callback is created once, so it reads the current mode from a ref.
   const modeRef = useRef(mode);
@@ -944,6 +954,21 @@ function ScannerTab({
         const next = { points: balance - cost, lifetimePoints: Number(member.lifetimePoints ?? balance) };
         tx.update(memberRef, next);
         tx.update(rewardRef, { redeemed: Number(current.redeemed ?? 0) + 1 });
+        const entry = {
+          type: "redemption",
+          points: -cost,
+          reward: String(current.name ?? reward.name),
+          description: `🎁 ${current.name ?? reward.name} at ${clubName || "the club"} · -${cost} pts`,
+          clubId,
+          createdAt: serverTimestamp(),
+        };
+        tx.set(doc(collection(db, "users", redeemer.id, "activity")), entry);
+        tx.set(doc(collection(db, "clubs", clubId, "activity")), {
+          ...entry,
+          memberId: redeemer.id,
+          memberName: redeemer.name,
+          by: staffRef.current,
+        });
         return next;
       });
 
@@ -957,15 +982,6 @@ function ScannerTab({
       setRedeemNote(`✅ ${reward.name} redeemed`);
       celebrate("Redeemed 🥂", `${reward.name} for ${redeemer.name}`, "small");
 
-      const entry = {
-        type: "redemption",
-        points: -reward.pts,
-        description: `🎁 ${reward.name} at ${clubName || "the club"} · -${reward.pts} pts`,
-        clubId,
-        createdAt: serverTimestamp(),
-      };
-      await addDoc(collection(db, "users", redeemer.id, "activity"), entry);
-      await addDoc(collection(db, "clubs", clubId, "activity"), { ...entry, memberId: redeemer.id });
     } catch (e) {
       console.error(e);
       setRedeemNote("Something went wrong. Check the balance before trying again.");
@@ -1062,29 +1078,25 @@ function ScannerTab({
           tier: tierFor(lifetimePoints, thresholds),
         };
         tx.set(clubMemberRef, { ...record, lastScanType: mode, lastScanAt: serverTimestamp() }, { merge: true });
+        const entry = {
+          type: mode === "door" ? "door_scan" : "bar_scan",
+          points: pts,
+          description: `${mode === "door" ? "🚪 Door" : "🍹 Bar"} scan at ${clubName || "the club"} · +${pts} pts`,
+          clubId,
+          clubName: clubName || "",
+          createdAt: serverTimestamp(),
+        };
+        tx.set(doc(collection(db, "users", memberId, "activity")), entry);
+        tx.set(doc(collection(db, "clubs", clubId, "activity")), {
+          ...entry,
+          memberId,
+          memberName: member.displayName || member.username || "Member",
+          by: staffRef.current,
+        });
         return record;
       });
       onMemberUpdate(memberId, saved);
       const newTier = saved.tier;
-
-      await addDoc(collection(db, "users", memberId, "activity"), {
-        type: mode === "door" ? "door_scan" : "bar_scan",
-        points: pts,
-        description: `${mode === "door" ? "🚪 Door" : "🍹 Bar"} scan at ${clubName || "the club"} · +${pts} pts`,
-        clubId,
-        clubName: clubName || "",
-        createdAt: serverTimestamp(),
-      });
-
-      await addDoc(collection(db, "clubs", clubId, "activity"), {
-        type: mode === "door" ? "door_scan" : "bar_scan",
-        memberId,
-        points: pts,
-        description: `${mode === "door" ? "🚪 Door scan" : "🍹 Bar scan"} — ${
-          member.displayName || member.username || "Member"
-        } · +${pts} pts`,
-        createdAt: serverTimestamp(),
-      });
 
       setScanResult({
         success: true,
@@ -1185,6 +1197,20 @@ function ScannerTab({
       <div style={{ color: "#888", fontSize: 13, marginBottom: 20 }}>
         {mode === "redeem" ? "Scan or find a member to spend their points" : "Scan member QR to verify entry and award points"}
       </div>
+
+      <label style={{ display: "block", color: "#aaa", fontSize: 11, letterSpacing: 1, marginBottom: 14 }}>
+        WHO IS SCANNING?
+        <input
+          value={staff}
+          maxLength={30}
+          onChange={(e) => {
+            setStaff(e.target.value);
+            localStorage.setItem(`noctu:staff:${clubId}`, e.target.value);
+          }}
+          placeholder="Your first name"
+          style={{ display: "block", width: "100%", marginTop: 6, background: "#1a002a", border: "1px solid #3a0055", borderRadius: 10, padding: "11px 14px", color: "#fff", fontSize: 14, boxSizing: "border-box", outline: "none" }}
+        />
+      </label>
 
       <div
         data-tour="scan-modes"
