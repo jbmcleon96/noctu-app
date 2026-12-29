@@ -37,7 +37,10 @@ export default function Tour({ storageKey, steps, ready, replay }: Props) {
   // First visit: start on its own, after any welcome confetti has had its moment.
   useEffect(() => {
     if (!ready || localStorage.getItem(storageKey)) return;
-    const timer = setTimeout(() => setIndex((i) => i ?? 0), 3500);
+    const timer = setTimeout(() => {
+      // It may have been finished while we were waiting.
+      if (!localStorage.getItem(storageKey)) setIndex((i) => i ?? 0);
+    }, 3500);
     return () => clearTimeout(timer);
   }, [ready, storageKey]);
 

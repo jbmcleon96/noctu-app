@@ -11,6 +11,7 @@ import {
   getDoc,
   collection,
   getDocs,
+  onSnapshot,
   addDoc,
   serverTimestamp,
   query,
@@ -144,9 +145,6 @@ export default function OwnerDashboard() {
         setClub(clubSnap.data() as ClubProfile);
         setClubStatus("found");
 
-        const membersSnap = await getDocs(collection(db, "clubs", clubId, "members"));
-        setMembers(membersSnap.docs.map((d) => ({ id: d.id, ...d.data() } as Member)));
-
         const eventsSnap = await getDocs(
           query(collection(db, "clubs", clubId, "events"), orderBy("date", "asc"))
         );
@@ -169,6 +167,16 @@ export default function OwnerDashboard() {
     }
 
     load();
+  }, [user, clubId]);
+
+  // Keep the member list and totals current as guests join and earn points.
+  useEffect(() => {
+    if (!user) return;
+    return onSnapshot(
+      collection(db, "clubs", clubId, "members"),
+      (snap) => setMembers(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Member))),
+      (e) => console.error(e)
+    );
   }, [user, clubId]);
 
   useEffect(() => {
