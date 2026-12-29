@@ -27,6 +27,21 @@ service cloud.firestore {
       }
     }
 
+    // The first three clubs are founding clubs. Each takes one spot, and a spot can't be changed from the app.
+    match /founding/{spot} {
+      function alsoHolds(other) {
+        return other != spot
+          && existsAfter(/databases/$(database)/documents/founding/$(other))
+          && getAfter(/databases/$(database)/documents/founding/$(other)).data.clubId == request.auth.uid;
+      }
+      allow read: if signedIn();
+      allow create: if isClubOwner()
+        && spot in ['1', '2', '3']
+        && request.resource.data.keys().hasOnly(['clubId'])
+        && request.resource.data.clubId == request.auth.uid
+        && !alsoHolds('1') && !alsoHolds('2') && !alsoHolds('3');
+    }
+
     match /clubs/{clubId} {
       allow read: if signedIn();
       allow create, update: if isMe(clubId);

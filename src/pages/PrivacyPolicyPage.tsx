@@ -65,7 +65,6 @@ export default function PrivacyPolicyPage() {
       <p key={78}>{"For questions, requests, or concerns about this Privacy Policy or our privacy practices, contact:"}</p>
       <p key={79}>{"Marq Georgia"}</p>
       <p key={80}>{"support@noctu.cc"}</p>
-      <p key={81}>{"[Mailing Address, if applicable]"}</p>
       <p key={82}>{"Florida, United States"}</p>
       </div>
     </div>

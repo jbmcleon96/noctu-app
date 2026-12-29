@@ -48,9 +48,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       page = data.nextPageToken ? `&pageToken=${encodeURIComponent(data.nextPageToken)}` : '';
     } while (page);
 
-    const { TWILIO_ACCOUNT_SID: sid, TWILIO_AUTH_TOKEN: secret, TWILIO_FROM: from, TEXTING_CLUB_IDS } = process.env;
-    const approved = (TEXTING_CLUB_IDS || '').split(',').map((id) => id.trim()).includes(clubId);
-    if (!approved) return res.status(200).json({ status: 'not-approved' });
+    // Texting comes with the three founding spots.
+    const spots = await Promise.all(
+      ['1', '2', '3'].map(async (spot) => {
+        const r = await db(`founding/${spot}`);
+        return r.ok ? ((await r.json()) as any).fields?.clubId?.stringValue : '';
+      })
+    );
+    // Carriers register each business separately, so every club texts from its own number.
+    // TWILIO_NUMBERS looks like: clubId:+19545550123,otherClubId:+13055550123
+    const { TWILIO_ACCOUNT_SID: sid, TWILIO_AUTH_TOKEN: secret, TWILIO_NUMBERS } = process.env;
+    const from = (TWILIO_NUMBERS || '')
+      .split(',')
+      .map((pair) => pair.split(':').map((part) => part.trim()))
+      .find(([id]) => id === clubId)?.[1];
+    if (!spots.includes(clubId)) return res.status(200).json({ status: 'not-approved' });
     if (!sid || !secret || !from) return res.status(200).json({ status: 'not-set-up' });
 
     // Only guests who ticked the box for this club, using the number on their own account.

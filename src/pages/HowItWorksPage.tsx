@@ -26,7 +26,7 @@ const GUIDES = {
       ["Invite guests", "On Overview, tap Copy club link to send it, or Club QR code to save a picture for Instagram or your door."],
       ["Check guests in", "Open Scanner, choose Door or Bar, then scan their QR code or search for them."],
       ["Redeem rewards", "In Scanner, choose Redeem, find the guest and tap the reward."],
-      ["Text your guests", "Founding clubs can open Messaging and text everyone or picked guests who said yes to texts."],
+      ["Text your guests", "The first three clubs are founding clubs. They can open Messaging and text everyone or picked guests who said yes to texts."],
       ["Check the history", "History shows every point, prize and new member with the time. Staff type their name in Scanner so you can see who did it."],
       ["Keep your login safe", "Staff use the owner login to scan, so only share it with people you trust."],
     ],

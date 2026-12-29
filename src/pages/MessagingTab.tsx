@@ -63,8 +63,8 @@ export default function MessagingTab() {
 
   const closed = {
     loading: ["⏳", "Loading…", ""],
-    "not-approved": ["📣", "Texting is for founding clubs", "It isn't turned on for your club yet."],
-    "not-set-up": ["🛠️", "Almost ready", "Texting is still being set up."],
+    "not-approved": ["📣", "Texting is for founding clubs", "It comes with the first three clubs' free-for-life spots."],
+    "not-set-up": ["🛠️", "Almost ready", "Texting is still being set up for your club."],
     error: ["⚠️", "Couldn't load texting", "Please refresh and try again."],
   };
 

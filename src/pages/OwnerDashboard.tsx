@@ -1,3 +1,4 @@
+import { claimFoundingSpot } from "../lib/founding";
 import Tour from "../components/Tour";
 import HistoryTab from "./HistoryTab";
 import ClubQr from "../components/ClubQr";
@@ -389,6 +390,11 @@ function OverviewTab({
   pointSettings: PointSettings | null;
   onMemberUpdate: (id: string, patch: Partial<Member>) => void;
 }) {
+  const [founding, setFounding] = useState(false);
+  useEffect(() => {
+    claimFoundingSpot(clubId).then(setFounding).catch((e) => console.error(e));
+  }, [clubId]);
+
   const [sendingGiftId, setSendingGiftId] = useState<string | null>(null);
   const [giftError, setGiftError] = useState("");
   const thisYear = new Date().getFullYear();
@@ -449,7 +455,7 @@ function OverviewTab({
         <div>
           <div style={{ color: "#fff", fontSize: 24, fontWeight: 800 }}>{club.clubName}</div>
           <div style={{ color: "#888", fontSize: 13 }}>
-            {[[club.city, club.state].filter(Boolean).join(", "), "Founding club"].filter(Boolean).join(" · ")}
+            {[[club.city, club.state].filter(Boolean).join(", "), founding && "Founding club · free for life"].filter(Boolean).join(" · ")}
           </div>
           <button
             data-tour="club-link"

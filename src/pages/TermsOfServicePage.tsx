@@ -104,7 +104,6 @@ export default function TermsOfServicePage() {
       <p key={112}>{"For questions, notices, or concerns about these Terms or the Services, contact:"}</p>
       <p key={113}>{"Marq Georgia"}</p>
       <p key={114}>{"support@noctu.cc"}</p>
-      <p key={115}>{"[Mailing Address, if applicable]"}</p>
       <p key={116}>{"Florida, United States"}</p>
       </div>
     </div>

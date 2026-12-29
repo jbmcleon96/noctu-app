@@ -293,7 +293,7 @@ export default function OwnerSignUpPage() {
             Free early access for clubs
           </div>
           <div style={{ fontSize: 13, lineHeight: 1.65, color: 'rgba(246,238,255,0.65)' }}>
-            Founding clubs join NOCTU free. Paid member plans are coming soon.
+            The first three clubs are founding clubs, free for life with everything included.
           </div>
         </div>
 
