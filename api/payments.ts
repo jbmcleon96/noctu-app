@@ -1,6 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import Stripe from 'stripe';
 
@@ -36,7 +35,22 @@ function services() {
           }
     );
   }
-  return { auth: getAuth(), db: getFirestore() };
+  return getFirestore();
+}
+
+// Ask Firebase who this sign-in belongs to. (firebase-admin/auth does not load on Vercel.)
+async function signedInUser(token: string) {
+  const emulator = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+  const base = emulator ? `http://${emulator}/identitytoolkit.googleapis.com` : 'https://identitytoolkit.googleapis.com';
+  // This is the app's public web key, the same one the website uses.
+  const r = await fetch(`${base}/v1/accounts:lookup?key=AIzaSyD7MnJ3cAaTuhG52nkPudw1PnOPfkW78Tk`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ idToken: token }),
+  });
+  if (!r.ok) return null;
+  const account = ((await r.json()) as { users?: { localId: string; email?: string; disabled?: boolean }[] }).users?.[0];
+  return account && !account.disabled ? { uid: account.localId, email: account.email } : null;
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -50,10 +64,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    const { auth, db } = services();
     const token = String(req.headers.authorization || '').replace(/^Bearer /, '');
-    const user = await auth.verifyIdToken(token).catch(() => null);
+    const user = token ? await signedInUser(token) : null;
     if (!user) return res.status(401).json({ error: 'Please sign in again.' });
+    const db = services();
 
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body ?? {};
     const clubId = String((req.method === 'GET' ? req.query.clubId : body.clubId) || '');
