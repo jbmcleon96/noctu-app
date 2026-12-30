@@ -27,7 +27,9 @@ export const config = { api: { bodyParser: false } };
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") return res.status(405).end();
 
-  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY as string);
+  // Practice mode has its own key and signing secret, next to the real ones.
+  const practice = process.env.STRIPE_TEST_SECRET_KEY;
+  const stripe = new Stripe((practice || process.env.STRIPE_SECRET_KEY) as string);
   let event: Stripe.Event;
   try {
     const chunks: Buffer[] = [];
@@ -35,7 +37,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     event = stripe.webhooks.constructEvent(
       Buffer.concat(chunks),
       req.headers["stripe-signature"] as string,
-      process.env.STRIPE_WEBHOOK_SECRET as string
+      (practice ? process.env.STRIPE_TEST_WEBHOOK_SECRET : process.env.STRIPE_WEBHOOK_SECRET) as string
     );
   } catch (error) {
     console.error("Webhook signature failed:", error);

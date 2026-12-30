@@ -14,10 +14,14 @@ const PLANS = {
 } as const;
 type Plan = keyof typeof PLANS;
 
+// While STRIPE_TEST_SECRET_KEY is set, practice mode is used and the real key is left alone.
+const stripeKey = () => process.env.STRIPE_TEST_SECRET_KEY || process.env.STRIPE_SECRET_KEY || '';
+
 // PAID_PLANS_ENABLED is "true" for every club, or a list of club IDs for trying it out first.
+// Practice mode only works for listed clubs, so real guests can't get perks with test cards.
 function isOpen(clubId: string) {
   const flag = (process.env.PAID_PLANS_ENABLED || '').trim();
-  return flag === 'true' || flag.split(',').map((id) => id.trim()).includes(clubId);
+  return (flag === 'true' && stripeKey().includes('_live_')) || flag.split(',').map((id) => id.trim()).includes(clubId);
 }
 
 function services() {
@@ -57,7 +61,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   // Nothing to do until Stripe is set up.
-  if (!process.env.STRIPE_SECRET_KEY || !process.env.PAID_PLANS_ENABLED) {
+  const key = stripeKey();
+  if (!key || !process.env.PAID_PLANS_ENABLED) {
     return req.method === 'GET'
       ? res.status(200).json({ open: false })
       : res.status(403).json({ error: 'Paid plans are coming soon.' });
@@ -73,7 +78,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const clubId = String((req.method === 'GET' ? req.query.clubId : body.clubId) || '');
     if (!/^[A-Za-z0-9_-]+$/.test(clubId)) return res.status(400).json({ error: 'Missing club.' });
 
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+    const stripe = new Stripe(key);
     const site = process.env.PUBLIC_URL || 'https://noctu.cc';
     const isOwner = user.uid === clubId;
     const clubRef = db.doc(`clubs/${clubId}`);
@@ -84,7 +89,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!clubSnap.exists) return res.status(404).json({ error: 'Club not found.' });
     const club = clubSnap.data()!;
     // Practice (test key) records are ignored once real money is switched on.
-    const live = process.env.STRIPE_SECRET_KEY.includes('_live_');
+    const live = key.includes('_live_');
     const billing = billingSnap.data()?.live === live ? billingSnap.data() : undefined;
     const accountId: string = billing?.accountId ?? '';
     let ready: boolean = billing?.ready === true;
