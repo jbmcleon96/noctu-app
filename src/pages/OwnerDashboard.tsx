@@ -88,6 +88,7 @@ interface PointSettings {
     obsidian: number;
   };
   tierMultipliers: {
+    starter?: number;
     free: number;
     vip: number;
     elite: number;
@@ -106,12 +107,8 @@ interface Reward {
   desc: string;
 }
 
-const TIER_COLORS: Record<string, string> = {
-  Access: "#888",
-  Silver: "#C0C0C0",
-  Gold: "#FFD700",
-  Obsidian: "#BF00FF",
-};
+const PLAN_NAMES: Record<string, string> = { free: "Free", starter: "Starter", vip: "VIP", elite: "Elite" };
+const planName = (s?: string) => PLAN_NAMES[s ?? "free"] ?? "Free";
 
 const SUB_COLORS: Record<string, string> = {
   free: "#888",
@@ -648,7 +645,7 @@ function OverviewTab({
                     </span>
                   </div>
                   <div style={{ color: "#888", fontSize: 11 }}>
-                    {m.subscription} · {(m.points ?? 0).toLocaleString()} pts
+                    {planName(m.subscription)} · {(m.points ?? 0).toLocaleString()} pts
                     {m.lastBirthdayGiftYear === thisYear ? " · gift given 🎂" : ""}
                   </div>
                 </div>
@@ -768,7 +765,7 @@ function MembersTab({ members, showBirthdays }: { members: Member[]; showBirthda
   const filtered = members.filter((m) => {
     const ms =
       !search || `${m.displayName || ""}${m.username || ""}`.toLowerCase().includes(search.toLowerCase());
-    const mt = filterTier === "All" || m.tier === filterTier;
+    const mt = filterTier === "All" || planName(m.subscription) === filterTier;
     return ms && mt;
   });
 
@@ -797,7 +794,7 @@ function MembersTab({ members, showBirthdays }: { members: Member[]; showBirthda
       />
 
       <div style={{ display: "flex", gap: 8, marginBottom: 16, overflowX: "auto", paddingBottom: 4 }}>
-        {["All", "Access", "Silver", "Gold", "Obsidian"].map((t) => (
+        {["All", "Free", "Starter", "VIP", "Elite"].map((t) => (
           <button
             key={t}
             onClick={() => setFilterTier(t)}
@@ -806,7 +803,7 @@ function MembersTab({ members, showBirthdays }: { members: Member[]; showBirthda
               border: `1px solid ${filterTier === t ? "#BF00FF" : "#3a0055"}`,
               borderRadius: 20,
               padding: "6px 14px",
-              color: filterTier === t ? "#fff" : TIER_COLORS[t] || "#aaa",
+              color: filterTier === t ? "#fff" : SUB_COLORS[t.toLowerCase()] || "#aaa",
               fontSize: 12,
               fontWeight: 600,
               cursor: "pointer",
@@ -873,12 +870,9 @@ function MembersTab({ members, showBirthdays }: { members: Member[]; showBirthda
             </div>
 
             <div style={{ textAlign: "right", flexShrink: 0 }}>
-              <div style={{ color: TIER_COLORS[m.tier] || "#888", fontSize: 12, fontWeight: 700 }}>{m.tier}</div>
+              <div style={{ color: SUB_COLORS[m.subscription] || "#888", fontSize: 12, fontWeight: 700 }}>{planName(m.subscription)}</div>
               <div style={{ color: "#BF00FF", fontSize: 13, fontWeight: 700 }}>
                 {(m.points ?? 0).toLocaleString()} pts
-              </div>
-              <div style={{ color: SUB_COLORS[m.subscription] || "#888", fontSize: 11, fontWeight: 600 }}>
-                {m.subscription?.toUpperCase()}
               </div>
             </div>
           </div>
@@ -913,7 +907,7 @@ function ScannerTab({
     success: boolean;
     name: string;
     pts: number;
-    tier: string;
+    plan: string;
     msg: string;
   } | null>(null);
   const [search, setSearch] = useState("");
@@ -945,13 +939,13 @@ function ScannerTab({
     try {
       const data = (await getDoc(doc(db, "clubs", clubId, "members", memberId))).data();
       if (!data) {
-        setScanResult({ success: false, name: "", pts: 0, tier: "", msg: "This person has not joined your club yet." });
+        setScanResult({ success: false, name: "", pts: 0, plan: "", msg: "This person has not joined your club yet." });
         return;
       }
       setRedeemer({ id: memberId, name: data.displayName || data.username || "Member", points: Number(data.points ?? 0) });
     } catch (e) {
       console.error(e);
-      setScanResult({ success: false, name: "", pts: 0, tier: "", msg: "Could not load this member." });
+      setScanResult({ success: false, name: "", pts: 0, plan: "", msg: "Could not load this member." });
     } finally {
       setProcessing(false);
     }
@@ -1050,7 +1044,7 @@ function ScannerTab({
         profilePic: 200,
         welcomeBonus: 100,
         tierThresholds: { silver: 500, gold: 1500, obsidian: 5000 },
-        tierMultipliers: { free: 1, vip: 2, elite: 3 },
+        tierMultipliers: { free: 1, starter: 1.25, vip: 2, elite: 3 },
       };
 
       const userRef = doc(db, "users", memberId);
@@ -1062,7 +1056,7 @@ function ScannerTab({
           success: false,
           name: "",
           pts: 0,
-          tier: "",
+          plan: "",
           msg: "Member not found.",
         });
         return;
@@ -1073,7 +1067,7 @@ function ScannerTab({
 
       const multipliers: Record<string, number> = {
         free: ps.tierMultipliers?.free ?? 1,
-        starter: 1.25,
+        starter: ps.tierMultipliers?.starter ?? 1.25,
         vip: ps.tierMultipliers?.vip ?? 2,
         elite: ps.tierMultipliers?.elite ?? 3,
       };
@@ -1118,13 +1112,13 @@ function ScannerTab({
       });
       const { record, pts } = saved;
       onMemberUpdate(memberId, record);
-      const newTier = record.tier;
+      const newPlan = record.subscription;
 
       setScanResult({
         success: true,
         name: member.displayName || member.username || "Member",
         pts,
-        tier: newTier,
+        plan: newPlan,
         msg: `+${pts} pts awarded!`,
       });
       celebrate(`+${pts} points`, member.displayName || member.username || "Member", "small");
@@ -1134,7 +1128,7 @@ function ScannerTab({
         success: false,
         name: "",
         pts: 0,
-        tier: "",
+        plan: "",
         msg: "Something went wrong.",
       });
     } finally {
@@ -1149,7 +1143,7 @@ function ScannerTab({
         success: false,
         name: "",
         pts: 0,
-        tier: "",
+        plan: "",
         msg: "Invalid QR — not a Noctu member.",
       });
       return;
@@ -1187,7 +1181,7 @@ function ScannerTab({
           success: false,
           name: "",
           pts: 0,
-          tier: "",
+          plan: "",
           msg: "No matching member found.",
         });
         return;
@@ -1203,7 +1197,7 @@ function ScannerTab({
         success: false,
         name: "",
         pts: 0,
-        tier: "",
+        plan: "",
         msg: "Search failed.",
       });
     } finally {
@@ -1342,8 +1336,8 @@ function ScannerTab({
             {scanResult.success ? (
               <>
                 <div style={{ color: "#fff", fontSize: 18, fontWeight: 700 }}>{scanResult.name}</div>
-                <div style={{ color: TIER_COLORS[scanResult.tier] || "#888", fontSize: 12, margin: "4px 0 10px" }}>
-                  {scanResult.tier}
+                <div style={{ color: SUB_COLORS[scanResult.plan ?? "free"] || "#888", fontSize: 12, margin: "4px 0 10px" }}>
+                  {planName(scanResult.plan)}
                 </div>
                 <div style={{ color: "#00ff88", fontSize: 30, fontWeight: 800 }}>+{scanResult.pts} pts</div>
                 <div style={{ color: "#aaa", fontSize: 12, marginTop: 8 }}>{scanResult.msg}</div>
@@ -1696,7 +1690,7 @@ function SettingsTab({
       profilePic: 200,
       welcomeBonus: 100,
       tierThresholds: { silver: 500, gold: 1500, obsidian: 5000 },
-      tierMultipliers: { free: 1, vip: 2, elite: 3 },
+      tierMultipliers: { free: 1, starter: 1.25, vip: 2, elite: 3 },
     }
   );
   const [saving, setSaving] = useState(false);
@@ -1789,33 +1783,17 @@ useEffect(() => {
 
       <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16 }}>
         <div style={{ color: "#aaa", fontSize: 11, fontWeight: 600, letterSpacing: 1, marginBottom: 12 }}>
-          TIER THRESHOLDS
-        </div>
-        <NumberRow
-          label="Silver"
-          value={ps.tierThresholds.silver}
-          onChange={(v) => setPs((p) => ({ ...p, tierThresholds: { ...p.tierThresholds, silver: v } }))}
-        />
-        <NumberRow
-          label="Gold"
-          value={ps.tierThresholds.gold}
-          onChange={(v) => setPs((p) => ({ ...p, tierThresholds: { ...p.tierThresholds, gold: v } }))}
-        />
-        <NumberRow
-          label="Obsidian"
-          value={ps.tierThresholds.obsidian}
-          onChange={(v) => setPs((p) => ({ ...p, tierThresholds: { ...p.tierThresholds, obsidian: v } }))}
-        />
-      </div>
-
-      <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16 }}>
-        <div style={{ color: "#aaa", fontSize: 11, fontWeight: 600, letterSpacing: 1, marginBottom: 12 }}>
           EARN MULTIPLIERS
         </div>
         <NumberRow
           label="Free"
           value={ps.tierMultipliers.free}
           onChange={(v) => setPs((p) => ({ ...p, tierMultipliers: { ...p.tierMultipliers, free: v } }))}
+        />
+        <NumberRow
+          label="Starter"
+          value={ps.tierMultipliers.starter ?? 1.25}
+          onChange={(v) => setPs((p) => ({ ...p, tierMultipliers: { ...p.tierMultipliers, starter: v } }))}
         />
         <NumberRow
           label="VIP"

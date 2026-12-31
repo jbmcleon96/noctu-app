@@ -39,12 +39,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     // Only the owner of this club can list its members, so this also checks the sign-in.
     const memberIds: string[] = [];
+    const plans = new Map<string, string>();
     let page = '';
     do {
-      const r = await db(`clubs/${clubId}/members?pageSize=300&mask.fieldPaths=points${page}`);
+      const r = await db(`clubs/${clubId}/members?pageSize=300&mask.fieldPaths=points&mask.fieldPaths=subscription${page}`);
       if (!r.ok) return res.status(401).json({ error: 'Please sign in again.' });
       const data: any = await r.json();
-      for (const d of data.documents ?? []) memberIds.push(d.name.split('/').pop());
+      for (const d of data.documents ?? []) {
+        const id = d.name.split('/').pop();
+        memberIds.push(id);
+        plans.set(id, d.fields?.subscription?.stringValue || 'free');
+      }
       page = data.nextPageToken ? `&pageToken=${encodeURIComponent(data.nextPageToken)}` : '';
     } while (page);
 
@@ -82,7 +87,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     people.sort((a, b) => a.name.localeCompare(b.name));
 
     if (req.method === 'GET') {
-      return res.status(200).json({ status: 'ready', people: people.map(({ id, name }) => ({ id, name })) });
+      return res.status(200).json({ status: 'ready', people: people.map(({ id, name }) => ({ id, name, plan: plans.get(id) })) });
     }
 
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body ?? {};

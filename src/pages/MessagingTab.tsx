@@ -5,7 +5,17 @@ import { celebrate } from "../lib/celebrate";
 interface Person {
   id: string;
   name: string;
+  plan?: string;
 }
+
+const GROUPS = [
+  ["all", "Everyone"],
+  ["free", "Free"],
+  ["starter", "Starter"],
+  ["vip", "VIP"],
+  ["elite", "Elite"],
+  ["pick", "Pick people"],
+] as const;
 
 async function callTexts(body?: object) {
   const res = await fetch("/api/send-text", {
@@ -23,7 +33,7 @@ const card = { background: "#110018", border: "1px solid #2a0040", borderRadius:
 export default function MessagingTab() {
   const [status, setStatus] = useState<"loading" | "ready" | "not-approved" | "not-set-up" | "error">("loading");
   const [people, setPeople] = useState<Person[]>([]);
-  const [everyone, setEveryone] = useState(true);
+  const [group, setGroup] = useState<(typeof GROUPS)[number][0]>("all");
   const [picked, setPicked] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
@@ -39,7 +49,8 @@ export default function MessagingTab() {
   }, []);
   useEffect(load, [load]);
 
-  const ids = everyone ? people.map((p) => p.id) : picked.filter((id) => people.some((p) => p.id === id));
+  const inGroup = (key: string) => people.filter((p) => key === "all" || (p.plan ?? "free") === key);
+  const ids = group === "pick" ? picked.filter((id) => people.some((p) => p.id === id)) : inGroup(group).map((p) => p.id);
 
   async function send() {
     const hour = new Date().getHours();
@@ -80,15 +91,16 @@ export default function MessagingTab() {
         </div>
       ) : (
         <>
-          <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-            {[true, false].map((all) => (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginBottom: 12 }}>
+            {GROUPS.map(([key, label]) => (
               <button
-                key={String(all)}
-                onClick={() => setEveryone(all)}
-                aria-pressed={everyone === all}
-                style={{ flex: 1, padding: 12, borderRadius: 10, border: "1px solid #3a0055", background: everyone === all ? "#BF00FF" : "transparent", color: "#fff", fontWeight: 700, cursor: "pointer" }}
+                key={key}
+                onClick={() => setGroup(key)}
+                aria-pressed={group === key}
+                style={{ padding: "12px 4px", borderRadius: 10, border: "1px solid #3a0055", background: group === key ? "#BF00FF" : "transparent", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}
               >
-                {all ? `Everyone (${people.length})` : "Pick people"}
+                {label}
+                {key !== "pick" && ` (${inGroup(key).length})`}
               </button>
             ))}
           </div>
@@ -99,7 +111,7 @@ export default function MessagingTab() {
             </div>
           )}
 
-          {!everyone && people.length > 0 && (
+          {group === "pick" && people.length > 0 && (
             <div style={{ ...card, maxHeight: 220, overflowY: "auto" }}>
               {people.map((p) => (
                 <label key={p.id} style={{ display: "flex", gap: 10, alignItems: "center", color: "#fff", fontSize: 14, padding: "8px 0" }}>

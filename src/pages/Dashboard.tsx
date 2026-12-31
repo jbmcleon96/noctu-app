@@ -96,12 +96,6 @@ interface EventItem {
   gradient?: string;
 }
 
-const TIER_COLORS: Record<string, string> = {
-  Access: "#888888",
-  Silver: "#C0C0C0",
-  Gold: "#FFD700",
-  Obsidian: "#BF00FF",
-};
 
 const SUBSCRIPTIONS: Record<string, { label: string; color: string }> = {
   free: { label: "Free", color: "#888" },
@@ -471,15 +465,7 @@ useEffect(() => {
   const currentSubscription = membership?.subscription ?? "free";
   const sub = SUBSCRIPTIONS[currentSubscription] ?? SUBSCRIPTIONS.free;
   const currentPoints = membership?.points ?? 0;
-  const currentTier = membership?.tier ?? "Access";
-  const lifetimePoints = membership?.lifetimePoints ?? 0;
   const rewards = membership?.rewards ?? [];
-  const thresholds = membership?.thresholds ?? DEFAULT_THRESHOLDS;
-  const nextTier = [
-    { name: "Silver", at: thresholds.silver },
-    { name: "Gold", at: thresholds.gold },
-    { name: "Obsidian", at: thresholds.obsidian },
-  ].find((t) => t.at > lifetimePoints);
   const galleryPhotos = Array.isArray(profile?.galleryPhotos) ? profile!.galleryPhotos.slice(0, 3) : [];
   while (galleryPhotos.length < 3) galleryPhotos.push("");
   const profileComplete = [profile?.photoURL, profile?.username, profile?.birthday, ...galleryPhotos.filter(Boolean)].filter(Boolean).length * 20;
@@ -565,7 +551,7 @@ useEffect(() => {
                   <div style={{ color: "#aaa", fontSize: 12, fontWeight: 600, letterSpacing: 1, marginBottom: 6 }}>
                     YOUR POINTS AT {(activeClub.clubName ?? "CLUB").toUpperCase()}
                   </div>
-                  <div style={{ color: TIER_COLORS[currentTier] ?? "#888", fontSize: 14, fontWeight: 700 }}>{currentTier}</div>
+                  <div style={{ color: sub.color, fontSize: 14, fontWeight: 700 }}>{sub.label} member</div>
                   <PointsMeter key={activeClub.id} points={currentPoints} rewards={rewards} />
                 </>
               ) : (
@@ -577,6 +563,40 @@ useEffect(() => {
                 </button>
               )}
             </div>
+
+            {activeClub && rewards.length > 0 && (
+              <div data-tour="rewards" style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
+                <div style={{ color: "#aaa", fontSize: 12, fontWeight: 600, letterSpacing: 1, marginBottom: 12 }}>YOUR REWARDS</div>
+                {[...rewards].sort((a, b) => a.pts - b.pts).map((r) => {
+                  const ready = currentPoints >= r.pts;
+                  const percent = Math.min(100, Math.floor((currentPoints / (r.pts || 1)) * 100));
+                  return (
+                    <div key={`${activeClub.id}-${r.id}`} style={{ marginBottom: 14 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginBottom: 6 }}>
+                        <div style={{ color: "#fff", fontSize: 14, fontWeight: 600 }}>{r.emoji} {r.name}</div>
+                        <div style={{ color: ready ? "#00ff88" : "#BF00FF", fontSize: 13, fontWeight: 700, flexShrink: 0 }}>
+                          {ready ? "Ready 🎉" : `${percent}%`}
+                        </div>
+                      </div>
+                      {r.desc && <div style={{ color: "#888", fontSize: 12, marginBottom: 6 }}>{r.desc}</div>}
+                      <div
+                        role="progressbar"
+                        aria-label={`Progress to ${r.name}`}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={percent}
+                        style={{ background: "#2a0040", borderRadius: 8, height: 12, overflow: "hidden" }}
+                      >
+                        <div className="reward-fill" style={{ width: `${percent}%`, background: ready ? "#00ff88" : "linear-gradient(90deg, #BF00FF, #ff6b9d)" }} />
+                      </div>
+                      <div style={{ color: "#888", fontSize: 12, marginTop: 4 }}>
+                        {ready ? "Show your QR code to staff to get it." : `${currentPoints.toLocaleString()} of ${r.pts.toLocaleString()} points · ${(r.pts - currentPoints).toLocaleString()} to go`}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             <div
               data-tour="qr"
@@ -631,7 +651,7 @@ useEffect(() => {
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", borderRadius: 12, overflow: "hidden", border: "1px solid #2a0040" }}>
                 {[
                   { label: "POINTS", value: currentPoints.toLocaleString(), color: "#ff6b6b" },
-                  { label: "TIER", value: currentTier.toUpperCase(), color: "#fff" },
+                  { label: "PLAN", value: sub.label.toUpperCase(), color: "#fff" },
                 ].map((s, i) => (
                   <div
                     key={s.label}
@@ -662,45 +682,6 @@ useEffect(() => {
                 {shareCopied ? "Link copied — send it! 📤" : "Share invite link"}
               </button>
             </div>
-
-            {activeClub && rewards.length > 0 && (
-              <div data-tour="rewards" style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
-                <div style={{ color: "#aaa", fontSize: 12, fontWeight: 600, letterSpacing: 1, marginBottom: 12 }}>REWARDS</div>
-                {rewards.map((r) => (
-                  <div key={r.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, marginBottom: 10 }}>
-                    <div>
-                      <div style={{ color: "#fff", fontSize: 14, fontWeight: 600 }}>{r.emoji} {r.name}</div>
-                      {r.desc && <div style={{ color: "#888", fontSize: 12 }}>{r.desc}</div>}
-                    </div>
-                    <div style={{ textAlign: "right", flexShrink: 0 }}>
-                      <div style={{ color: "#BF00FF", fontSize: 13, fontWeight: 700 }}>{r.pts.toLocaleString()} pts</div>
-                      <div style={{ color: currentPoints >= r.pts ? "#00ff88" : "#666", fontSize: 11 }}>
-                        {currentPoints >= r.pts ? "Ready to redeem" : `${(r.pts - currentPoints).toLocaleString()} to go`}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-                <div style={{ color: "#666", fontSize: 11 }}>Show your QR code to staff to redeem.</div>
-              </div>
-            )}
-
-            {activeClub && nextTier && (
-              <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16, marginBottom: 16 }}>
-                <div style={{ color: "#aaa", fontSize: 12, fontWeight: 600, letterSpacing: 1, marginBottom: 10 }}>NEXT TIER</div>
-                <div style={{ color: "#fff", fontSize: 14, marginBottom: 8 }}>
-                  Earn {(nextTier.at - lifetimePoints).toLocaleString()} more points to reach <span style={{ color: "#BF00FF", fontWeight: 700 }}>{nextTier.name}</span>
-                </div>
-                <div style={{ background: "#2a0040", borderRadius: 8, height: 8, overflow: "hidden" }}>
-                  <div
-                    style={{
-                      background: "linear-gradient(90deg, #BF00FF, #ff6b9d)",
-                      height: "100%",
-                      width: `${Math.min(100, (lifetimePoints / (nextTier.at || 1)) * 100)}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            )}
 
             <div style={{ background: "#110018", border: "1px solid #2a0040", borderRadius: 14, padding: 16 }}>
               <div style={{ color: "#aaa", fontSize: 12, fontWeight: 600, letterSpacing: 1, marginBottom: 12 }}>YOUR HISTORY</div>
@@ -1011,7 +992,7 @@ useEffect(() => {
                           {c.state ?? ""}
                         </div>
                         <div style={{ color: "#aaa", fontSize: 12, marginTop: 2 }}>
-                          {(memberships[c.id]?.points ?? 0).toLocaleString()} pts · {memberships[c.id]?.tier ?? "Access"}
+                          {(memberships[c.id]?.points ?? 0).toLocaleString()} pts · {(SUBSCRIPTIONS[memberships[c.id]?.subscription ?? "free"] ?? SUBSCRIPTIONS.free).label}
                         </div>
                         {clubPerk && (
                           <div style={{ color: "#BF00FF", fontSize: 12, marginTop: 4 }}>✨ {clubPerk}</div>

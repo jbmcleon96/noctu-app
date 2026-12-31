@@ -1,7 +1,5 @@
 import { celebrate } from "./celebrate";
 
-const RANKS = ["Access", "Silver", "Gold", "Obsidian"];
-
 interface Progress {
   points: number;
   tier: string;
@@ -33,9 +31,7 @@ export function noticeProgress(uid: string, clubId: string, clubName: string, no
   const unlocked = ready.find((r) => !before.ready.includes(r.id));
   const gained = now.points - before.points;
 
-  if (RANKS.indexOf(now.tier) > RANKS.indexOf(before.tier)) {
-    celebrate(`You reached ${now.tier} 🏆`, `${clubName} · ${now.points} points`);
-  } else if (unlocked && gained > 0) {
+  if (unlocked && gained > 0) {
     celebrate("Reward unlocked 🎁", `${unlocked.name ?? "A new reward"} at ${clubName}`);
   } else if (gained > 0) {
     celebrate(`+${gained} points`, clubName, "small");

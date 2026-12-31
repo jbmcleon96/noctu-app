@@ -103,7 +103,7 @@ export default function OwnerOnboarding() {
         profilePic: 200,
         welcomeBonus: 100,
         tierThresholds: { silver: 500, gold: 1500, obsidian: 5000 },
-        tierMultipliers: { free: 1, vip: 2, elite: 3 },
+        tierMultipliers: { free: 1, starter: 1.25, vip: 2, elite: 3 },
       });
 
       sessionStorage.setItem("noctu:welcome", "owner");

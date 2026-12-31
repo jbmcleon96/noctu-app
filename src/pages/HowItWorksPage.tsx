@@ -11,7 +11,7 @@ const GUIDES = {
       ["Show your QR code", "Staff scan it at the door and the bar. You can also give them your phone number."],
       ["Earn points", "Every check-in adds points. Each club keeps its own balance."],
       ["Get rewards", "When a reward says Ready to redeem, show your QR code to staff."],
-      ["Level up", "Keep earning to reach Silver, Gold and Obsidian. Redeeming never lowers your tier."],
+      ["Go further", "Want more perks? Upgrade to a club's Starter, VIP or Elite plan when it offers them."],
       ["Get a plan", "On a club page, pick a monthly plan to get its perks. You can cancel there any time."],
       ["Texts are your choice", "Tick Text me on a club page or in Settings. Untick it or reply STOP any time."],
       ["Check your history", "Your Home screen lists the points you earned and the prizes you used."],
